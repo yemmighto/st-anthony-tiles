@@ -1,0 +1,61 @@
+.page { max-width: 720px; }
+.header { margin-bottom: var(--space-6); }
+.title { font-size: 24px; font-weight: 600; margin: 0; }
+.subtitle { font-size: 13px; color: var(--color-text-muted); margin: var(--space-1) 0 0 0; }
+
+.addRow {
+  display: flex; gap: var(--space-2); margin-bottom: var(--space-5);
+}
+
+.input {
+  flex: 1; height: 40px; padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); font-size: 14px; outline: none;
+}
+.input:focus { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(15,61,92,0.12); }
+
+.primaryBtn {
+  background: var(--color-primary); color: white; border: none;
+  padding: 10px 16px; border-radius: var(--radius-md);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+}
+.primaryBtn:hover { background: var(--color-primary-hover); }
+.primaryBtn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.table {
+  width: 100%; background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  border-collapse: collapse; font-size: 13px; overflow: hidden;
+}
+.table th {
+  background: var(--color-surface-alt);
+  padding: 12px 16px; text-align: left;
+  font-weight: 600; font-size: 11px;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  border-bottom: 1px solid var(--color-border);
+}
+.table td {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+.table tr:last-child td { border-bottom: none; }
+
+.rowActions {
+  display: flex; gap: var(--space-2); justify-content: flex-end;
+}
+
+.iconBtn {
+  background: none; border: none; cursor: pointer;
+  color: var(--color-text-muted); font-size: 12px; padding: 4px 8px;
+  border-radius: 4px;
+}
+.iconBtn:hover { background: var(--color-surface-alt); color: var(--color-text); }
+
+.muted { color: var(--color-text-muted); font-size: 12px; }
+.error {
+  background: var(--color-danger-bg); color: var(--color-danger-fg);
+  padding: var(--space-3); border-radius: var(--radius-md);
+  font-size: 13px; margin-bottom: var(--space-4);
+}

@@ -1,0 +1,666 @@
+import { Prisma, PrismaClient } from "@prisma/client";
+
+// ─────────────────────────────────────────────────
+// Helpers
+// ─────────────────────────────────────────────────
+export type DateRange = { from: Date; to: Date };
+
+export function todayRange(): DateRange {
+  const to = new Date();
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  return { from, to };
+}
+
+export function lastNDaysRange(n: number): DateRange {
+  const to = new Date();
+  const from = new Date();
+  from.setDate(from.getDate() - (n - 1));
+  from.setHours(0, 0, 0, 0);
+  return { from, to };
+}
+
+export function monthRange(): DateRange {
+  const now = new Date();
+  const from = new Date(now.getFullYear(), now.getMonth(), 1);
+  const to = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
+  return { from, to };
+}
+
+// ─────────────────────────────────────────────────
+// Dashboard KPIs
+// ─────────────────────────────────────────────────
+export type DashboardKPIs = {
+  todaySales: number;
+  todaySalesCount: number;
+  monthSales: number;
+  monthSalesCount: number;
+  monthDiscounts: number;
+  monthCOGS: number;
+  monthGrossProfit: number;
+  monthOpex: number;
+  monthOperatingProfit: number;
+  receivables: number;
+  receivablesCount: number;
+  payables: number;
+  payablesCount: number;
+  lowStockCount: number;
+  outOfStockCount: number;
+  transfersPending: number;
+  shiftsWithVariance: number;
+};
+
+export async function getDashboardKPIs(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[]
+): Promise<DashboardKPIs> {
+  const today = todayRange();
+  const month = monthRange();
+
+  const [todaySalesAgg, monthSalesAgg] = await Promise.all([
+    prisma.sale.aggregate({
+      where: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        createdAt: { gte: today.from, lte: today.to },
+      },
+      _sum: { total: true },
+      _count: { _all: true },
+    }),
+    prisma.sale.aggregate({
+      where: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        createdAt: { gte: month.from, lte: month.to },
+      },
+      _sum: {
+        subtotal: true,
+        discountTotal: true,
+        total: true,
+      },
+      _count: { _all: true },
+    }),
+  ]);
+
+  // COGS from sale lines within month
+  const monthSaleLines = await prisma.saleLine.findMany({
+    where: {
+      sale: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        createdAt: { gte: month.from, lte: month.to },
+      },
+    },
+    select: { quantity: true, unitCostSnapshot: true },
+  });
+
+  const monthCOGS = monthSaleLines.reduce((s, l) => {
+    const qty = Number(l.quantity);
+    const cost = l.unitCostSnapshot ? Number(l.unitCostSnapshot) : 0;
+    return s + qty * cost;
+  }, 0);
+
+  // Opex (approved expenses) in month
+  const opexAgg = await prisma.expense.aggregate({
+    where: {
+      businessId,
+      status: "approved",
+      expenseDate: { gte: month.from, lte: month.to },
+      OR: [{ locationId: null }, { locationId: { in: locationIds } }],
+    },
+    _sum: { amount: true },
+  });
+
+  // Receivables (open customer balances)
+  const receivablesAgg = await prisma.sale.aggregate({
+    where: {
+      businessId,
+      locationId: { in: locationIds },
+      status: "finalized",
+      balanceDue: { gt: 0 },
+    },
+    _sum: { balanceDue: true },
+    _count: { _all: true },
+  });
+
+  // Payables (goods receipts with outstanding balance)
+  const payablesAgg = await prisma.goodsReceipt.aggregate({
+    where: {
+      businessId,
+      status: "confirmed",
+      balanceDue: { gt: 0 },
+    },
+    _sum: { balanceDue: true },
+    _count: { _all: true },
+  });
+
+  // Stock alerts
+  const balances = await prisma.inventoryBalance.findMany({
+    where: { locationId: { in: locationIds } },
+    select: {
+      onHandQty: true,
+      productVariant: { select: { reorderLevel: true } },
+    },
+  });
+  let lowStockCount = 0;
+  let outOfStockCount = 0;
+  for (const b of balances) {
+    const onHand = Number(b.onHandQty);
+    const reorder = b.productVariant.reorderLevel ?? 0;
+    if (onHand <= 0) outOfStockCount++;
+    else if (reorder > 0 && onHand <= reorder) lowStockCount++;
+  }
+
+  // Transfers pending
+  const transfersPending = await prisma.stockTransfer.count({
+    where: {
+      businessId,
+      status: { in: ["approved", "dispatched", "partially_received", "discrepancy"] },
+      OR: [
+        { sourceLocationId: { in: locationIds } },
+        { destinationLocationId: { in: locationIds } },
+      ],
+    },
+  });
+
+  // Shifts with variance (closed, unreviewed)
+  const shiftsWithVariance = await prisma.cashierShift.count({
+    where: {
+      businessId,
+      locationId: { in: locationIds },
+      status: "closed",
+    },
+  });
+
+  const monthSalesTotal = Number(monthSalesAgg._sum.total ?? 0);
+  const monthDiscounts = Number(monthSalesAgg._sum.discountTotal ?? 0);
+  const monthGrossProfit = monthSalesTotal - monthCOGS;
+  const monthOpex = Number(opexAgg._sum.amount ?? 0);
+  const monthOperatingProfit = monthGrossProfit - monthOpex;
+
+  return {
+    todaySales: Number(todaySalesAgg._sum.total ?? 0),
+    todaySalesCount: todaySalesAgg._count._all,
+    monthSales: monthSalesTotal,
+    monthSalesCount: monthSalesAgg._count._all,
+    monthDiscounts,
+    monthCOGS,
+    monthGrossProfit,
+    monthOpex,
+    monthOperatingProfit,
+    receivables: Number(receivablesAgg._sum.balanceDue ?? 0),
+    receivablesCount: receivablesAgg._count._all,
+    payables: Number(payablesAgg._sum.balanceDue ?? 0),
+    payablesCount: payablesAgg._count._all,
+    lowStockCount,
+    outOfStockCount,
+    transfersPending,
+    shiftsWithVariance,
+  };
+}
+
+// ─────────────────────────────────────────────────
+// Sales by day (for chart)
+// ─────────────────────────────────────────────────
+export type DailySales = { day: string; total: number; count: number };
+
+export async function getSalesByDay(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange
+): Promise<DailySales[]> {
+  if (locationIds.length === 0) return [];
+
+  const sales = await prisma.sale.findMany({
+    where: {
+      businessId,
+      locationId: { in: locationIds },
+      status: "finalized",
+      createdAt: { gte: range.from, lte: range.to },
+    },
+    select: { createdAt: true, total: true },
+  });
+
+  const byDay = new Map<string, { total: number; count: number }>();
+  for (const s of sales) {
+    const day = s.createdAt.toISOString().slice(0, 10);
+    const entry = byDay.get(day) ?? { total: 0, count: 0 };
+    entry.total += Number(s.total);
+    entry.count += 1;
+    byDay.set(day, entry);
+  }
+
+  // Fill in missing days with zero so the chart is continuous
+  const out: DailySales[] = [];
+  const cur = new Date(range.from);
+  cur.setHours(0, 0, 0, 0);
+  const end = new Date(range.to);
+  end.setHours(23, 59, 59, 999);
+  while (cur <= end) {
+    const day = cur.toISOString().slice(0, 10);
+    const entry = byDay.get(day) ?? { total: 0, count: 0 };
+    out.push({ day, total: entry.total, count: entry.count });
+    cur.setDate(cur.getDate() + 1);
+  }
+
+  return out;
+}
+
+// ─────────────────────────────────────────────────
+// Sales by branch
+// ─────────────────────────────────────────────────
+export type BranchSales = {
+  locationId: string;
+  locationName: string;
+  total: number;
+  count: number;
+};
+
+export async function getSalesByBranch(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange
+): Promise<BranchSales[]> {
+  const rows = await prisma.sale.groupBy({
+    by: ["locationId"],
+    where: {
+      businessId,
+      locationId: { in: locationIds },
+      status: "finalized",
+      createdAt: { gte: range.from, lte: range.to },
+    },
+    _sum: { total: true },
+    _count: { _all: true },
+  });
+
+  const locations = await prisma.location.findMany({
+    where: { id: { in: rows.map((r) => r.locationId) } },
+    select: { id: true, name: true },
+  });
+  const nameMap = new Map(locations.map((l) => [l.id, l.name]));
+
+  return rows
+    .map((r) => ({
+      locationId: r.locationId,
+      locationName: nameMap.get(r.locationId) ?? "Unknown",
+      total: Number(r._sum.total ?? 0),
+      count: r._count._all,
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
+// ─────────────────────────────────────────────────
+// Top products by revenue
+// ─────────────────────────────────────────────────
+export type TopProduct = {
+  variantId: string;
+  sku: string;
+  productName: string;
+  qtySold: number;
+  revenue: number;
+  cogs: number;
+  grossProfit: number;
+};
+
+export async function getTopProducts(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange,
+  limit = 10
+): Promise<TopProduct[]> {
+  const lines = await prisma.saleLine.findMany({
+    where: {
+      sale: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        createdAt: { gte: range.from, lte: range.to },
+      },
+    },
+    include: {
+      productVariant: {
+        select: { sku: true, product: { select: { name: true } } },
+      },
+    },
+  });
+
+  const grouped = new Map<string, TopProduct>();
+  for (const l of lines) {
+    const key = l.productVariantId;
+    const qty = Number(l.quantity);
+    const revenue = Number(l.lineTotal);
+    const cogs = l.unitCostSnapshot ? qty * Number(l.unitCostSnapshot) : 0;
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        variantId: key,
+        sku: l.productVariant.sku,
+        productName: l.productVariant.product.name,
+        qtySold: 0,
+        revenue: 0,
+        cogs: 0,
+        grossProfit: 0,
+      });
+    }
+    const g = grouped.get(key)!;
+    g.qtySold += qty;
+    g.revenue += revenue;
+    g.cogs += cogs;
+    g.grossProfit = g.revenue - g.cogs;
+  }
+
+  return Array.from(grouped.values())
+    .sort((a, b) => b.revenue - a.revenue)
+    .slice(0, limit);
+}
+
+// ─────────────────────────────────────────────────
+// Profit & Loss (simple, month or range)
+// ─────────────────────────────────────────────────
+export type ProfitAndLoss = {
+  grossSales: number;
+  discounts: number;
+  netSales: number;
+  cogs: number;
+  grossProfit: number;
+  opex: number;
+  operatingProfit: number;
+  opexByCategory: { categoryName: string; amount: number }[];
+  salesCount: number;
+  hasCostData: boolean;
+};
+
+export async function getProfitAndLoss(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange
+): Promise<ProfitAndLoss> {
+  const salesAgg = await prisma.sale.aggregate({
+    where: {
+      businessId,
+      locationId: { in: locationIds },
+      status: "finalized",
+      createdAt: { gte: range.from, lte: range.to },
+    },
+    _sum: { subtotal: true, discountTotal: true, total: true },
+    _count: { _all: true },
+  });
+
+  const lines = await prisma.saleLine.findMany({
+    where: {
+      sale: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        createdAt: { gte: range.from, lte: range.to },
+      },
+    },
+    select: { quantity: true, unitCostSnapshot: true },
+  });
+
+  let cogs = 0;
+  let missingCost = false;
+  for (const l of lines) {
+    if (!l.unitCostSnapshot) {
+      missingCost = true;
+      continue;
+    }
+    cogs += Number(l.quantity) * Number(l.unitCostSnapshot);
+  }
+
+  const expenses = await prisma.expense.findMany({
+    where: {
+      businessId,
+      status: "approved",
+      expenseDate: { gte: range.from, lte: range.to },
+      OR: [{ locationId: null }, { locationId: { in: locationIds } }],
+    },
+    include: { category: { select: { name: true } } },
+  });
+
+  const opexByCategoryMap = new Map<string, number>();
+  let opex = 0;
+  for (const e of expenses) {
+    const amt = Number(e.amount);
+    opex += amt;
+    const cat = e.category.name;
+    opexByCategoryMap.set(cat, (opexByCategoryMap.get(cat) ?? 0) + amt);
+  }
+
+  const grossSales = Number(salesAgg._sum.subtotal ?? 0);
+  const discounts = Number(salesAgg._sum.discountTotal ?? 0);
+  const netSales = Number(salesAgg._sum.total ?? 0);
+  const grossProfit = netSales - cogs;
+  const operatingProfit = grossProfit - opex;
+
+  return {
+    grossSales,
+    discounts,
+    netSales,
+    cogs,
+    grossProfit,
+    opex,
+    operatingProfit,
+    opexByCategory: Array.from(opexByCategoryMap.entries()).map(
+      ([categoryName, amount]) => ({ categoryName, amount })
+    ).sort((a, b) => b.amount - a.amount),
+    salesCount: salesAgg._count._all,
+    hasCostData: !missingCost,
+  };
+}
+
+// ─────────────────────────────────────────────────
+// Debtors (customer receivables)
+// ─────────────────────────────────────────────────
+export type DebtorRow = {
+  customerId: string;
+  customerName: string;
+  phone: string | null;
+  creditLimit: number | null;
+  debt: number;
+  invoiceCount: number;
+  oldestDueDays: number | null;
+};
+
+export async function getDebtors(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[]
+): Promise<DebtorRow[]> {
+  const sales = await prisma.sale.findMany({
+    where: {
+      businessId,
+      locationId: { in: locationIds },
+      status: "finalized",
+      balanceDue: { gt: 0 },
+      customerId: { not: null },
+    },
+    select: {
+      customerId: true,
+      balanceDue: true,
+      createdAt: true,
+      customer: {
+        select: { name: true, phone: true, creditLimit: true },
+      },
+    },
+  });
+
+  const grouped = new Map<string, DebtorRow>();
+  const now = Date.now();
+  for (const s of sales) {
+    if (!s.customerId || !s.customer) continue;
+    const key = s.customerId;
+    const ageDays = Math.floor((now - s.createdAt.getTime()) / (1000 * 60 * 60 * 24));
+    const debt = Number(s.balanceDue);
+
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        customerId: key,
+        customerName: s.customer.name,
+        phone: s.customer.phone,
+        creditLimit: s.customer.creditLimit ? Number(s.customer.creditLimit) : null,
+        debt: 0,
+        invoiceCount: 0,
+        oldestDueDays: null,
+      });
+    }
+    const g = grouped.get(key)!;
+    g.debt += debt;
+    g.invoiceCount += 1;
+    if (g.oldestDueDays === null || ageDays > g.oldestDueDays) {
+      g.oldestDueDays = ageDays;
+    }
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => b.debt - a.debt);
+}
+
+// ─────────────────────────────────────────────────
+// Payables (supplier balances)
+// ─────────────────────────────────────────────────
+export type PayableRow = {
+  supplierId: string;
+  supplierName: string;
+  phone: string | null;
+  owed: number;
+  receiptCount: number;
+};
+
+export async function getPayables(
+  prisma: PrismaClient,
+  businessId: string
+): Promise<PayableRow[]> {
+  const receipts = await prisma.goodsReceipt.findMany({
+    where: {
+      businessId,
+      status: "confirmed",
+      balanceDue: { gt: 0 },
+    },
+    select: {
+      supplierId: true,
+      balanceDue: true,
+      supplier: { select: { name: true, phone: true } },
+    },
+  });
+
+  const grouped = new Map<string, PayableRow>();
+  for (const r of receipts) {
+    const key = r.supplierId;
+    if (!grouped.has(key)) {
+      grouped.set(key, {
+        supplierId: key,
+        supplierName: r.supplier.name,
+        phone: r.supplier.phone,
+        owed: 0,
+        receiptCount: 0,
+      });
+    }
+    const g = grouped.get(key)!;
+    g.owed += Number(r.balanceDue);
+    g.receiptCount += 1;
+  }
+
+  return Array.from(grouped.values()).sort((a, b) => b.owed - a.owed);
+}
+
+// ─────────────────────────────────────────────────
+// Inventory valuation
+// ─────────────────────────────────────────────────
+export type InventoryValuationRow = {
+  locationId: string;
+  locationName: string;
+  variantId: string;
+  sku: string;
+  productName: string;
+  baseUnit: string;
+  onHand: number;
+  averageCost: number;
+  value: number;
+};
+
+export async function getInventoryValuation(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[]
+): Promise<{ rows: InventoryValuationRow[]; totalValue: number; totalUnits: number }> {
+  const balances = await prisma.inventoryBalance.findMany({
+    where: { locationId: { in: locationIds } },
+    include: {
+      location: { select: { name: true } },
+      productVariant: {
+        select: {
+          sku: true,
+          baseUnit: true,
+          product: { select: { name: true } },
+        },
+      },
+    },
+  });
+
+  const rows: InventoryValuationRow[] = balances.map((b) => {
+    const onHand = Number(b.onHandQty);
+    const avgCost = Number(b.averageCost);
+    return {
+      locationId: b.locationId,
+      locationName: b.location.name,
+      variantId: b.productVariantId,
+      sku: b.productVariant.sku,
+      productName: b.productVariant.product.name,
+      baseUnit: b.productVariant.baseUnit,
+      onHand,
+      averageCost: avgCost,
+      value: onHand * avgCost,
+    };
+  });
+
+  const totalValue = rows.reduce((s, r) => s + r.value, 0);
+  const totalUnits = rows.reduce((s, r) => s + r.onHand, 0);
+
+  return { rows: rows.sort((a, b) => b.value - a.value), totalValue, totalUnits };
+}
+
+// ─────────────────────────────────────────────────
+// Expense report
+// ─────────────────────────────────────────────────
+export type ExpenseByCategory = { categoryName: string; amount: number; count: number };
+
+export async function getExpensesSummary(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange
+): Promise<{ byCategory: ExpenseByCategory[]; total: number; count: number }> {
+  const expenses = await prisma.expense.findMany({
+    where: {
+      businessId,
+      status: "approved",
+      expenseDate: { gte: range.from, lte: range.to },
+      OR: [{ locationId: null }, { locationId: { in: locationIds } }],
+    },
+    include: { category: { select: { name: true } } },
+  });
+
+  const map = new Map<string, ExpenseByCategory>();
+  let total = 0;
+  for (const e of expenses) {
+    const cat = e.category.name;
+    if (!map.has(cat)) map.set(cat, { categoryName: cat, amount: 0, count: 0 });
+    const g = map.get(cat)!;
+    g.amount += Number(e.amount);
+    g.count += 1;
+    total += Number(e.amount);
+  }
+
+  return {
+    byCategory: Array.from(map.values()).sort((a, b) => b.amount - a.amount),
+    total,
+    count: expenses.length,
+  };
+}
