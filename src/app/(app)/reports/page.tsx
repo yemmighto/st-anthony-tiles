@@ -1,0 +1,66 @@
+import { requirePagePermission } from "@/lib/rbac-server";
+import Link from "next/link";
+import styles from "./reports.module.css";
+
+const REPORTS = [
+  {
+    href: "/reports/sales",
+    title: "Sales report",
+    description: "Totals, transactions and breakdowns by branch, day and payment method.",
+    permission: "reports.view",
+  },
+  {
+    href: "/reports/profit-loss",
+    title: "Profit & loss",
+    description: "Net sales, COGS, gross profit, operating expenses and operating result.",
+    permission: "reports.profit.view",
+  },
+  {
+    href: "/reports/debtors",
+    title: "Customer debtors",
+    description: "Open invoices, aging and total outstanding balances per customer.",
+    permission: "reports.view",
+  },
+  {
+    href: "/reports/payables",
+    title: "Supplier payables",
+    description: "Outstanding balances owed to suppliers per goods receipt.",
+    permission: "reports.view",
+  },
+  {
+    href: "/reports/inventory",
+    title: "Inventory valuation",
+    description: "Stock on hand per branch, valued at weighted-average cost.",
+    permission: "reports.view",
+  },
+  {
+    href: "/reports/expenses",
+    title: "Expense report",
+    description: "Approved expenses grouped by category and branch.",
+    permission: "reports.view",
+  },
+];
+
+export default async function ReportsHubPage() {
+  const ctx = await requirePagePermission("reports.view");
+
+  const visible = REPORTS.filter((r) => ctx.permissions.has(r.permission));
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <h1 className={styles.title}>Reports</h1>
+        <p className={styles.subtitle}>Business intelligence and financial summaries</p>
+      </div>
+
+      <div className={styles.grid}>
+        {visible.map((r) => (
+          <Link key={r.href} href={r.href} className={styles.card}>
+            <div className={styles.cardTitle}>{r.title}</div>
+            <div className={styles.cardDesc}>{r.description}</div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
