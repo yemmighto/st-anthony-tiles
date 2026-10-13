@@ -4,13 +4,15 @@ import { prisma } from "@/lib/db";
 import { createPasswordResetToken } from "@/lib/password-reset";
 import { writeAudit } from "@/lib/audit";
 import { rateLimit, clientKey, pruneExpired } from "@/lib/rate-limit";
+import { sendEmail, emailConfigured } from "@/lib/email";
+import { passwordResetEmail } from "@/lib/email-templates";
 
 // Per-IP limit: 3 reset requests per 15 minutes
 const FORGOT_LIMIT = { max: 3, windowMs: 15 * 60_000 };
 
 // Same response for every email to prevent user enumeration
 const GENERIC_MESSAGE =
-  "If an account exists for that email, a reset link has been generated.";
+  "If an account exists for that email, a password reset link has been sent.";
 
 const schema = z.object({ email: z.string().email() });
 
@@ -42,13 +44,16 @@ export async function POST(req: NextRequest) {
     const result = await createPasswordResetToken(prisma, email, origin);
 
     if (result) {
-      const target = await prisma.user.findUnique({
+      // Load the user for the greeting name + businessId for audit
+      const user = await prisma.user.findUnique({
         where: { id: result.userId },
-        select: { businessId: true },
+        select: { name: true, businessId: true, email: true },
       });
-      if (target) {
+
+      if (user) {
+        // Audit log
         await writeAudit({
-          businessId: target.businessId,
+          businessId: user.businessId,
           userId: result.userId,
           action: "auth.password_reset_requested",
           entityType: "User",
@@ -56,9 +61,37 @@ export async function POST(req: NextRequest) {
           ipAddress: req.headers.get("x-forwarded-for") || null,
           userAgent: req.headers.get("user-agent") || null,
         });
+
+        // Send email (best effort — never leak delivery failure to client)
+        if (emailConfigured()) {
+          try {
+            const { subject, html, text } = passwordResetEmail({
+              name: user.name,
+              resetUrl: result.resetUrl,
+              expiresInMinutes: 60,
+            });
+            const sendResult = await sendEmail({
+              to: user.email,
+              subject,
+              html,
+              text,
+            });
+            if (!sendResult.ok) {
+              console.error("[forgot-password] email send failed:", sendResult.error);
+            }
+          } catch (e) {
+            console.error("[forgot-password] email error:", e);
+          }
+        } else {
+          console.warn(
+            "[forgot-password] email not configured — set GMAIL_USER and GMAIL_APP_PASSWORD in .env"
+          );
+        }
       }
     }
 
+    // In development (or when DEV_SHOW_RESET_LINK is not "false"),
+    // also return the reset URL so devs can test without an inbox.
     const showLink = process.env.DEV_SHOW_RESET_LINK !== "false";
 
     return NextResponse.json({
