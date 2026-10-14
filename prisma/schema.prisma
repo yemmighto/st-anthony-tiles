@@ -23,6 +23,7 @@ model Business {
   returnSeq         Int      @default(0)
   countSeq          Int      @default(0)
   supplierReturnSeq Int      @default(0)
+  salesReversalSeq  Int      @default(0)
   receiptSeq        Int      @default(0)
   poSeq             Int      @default(0)
   createdAt         DateTime @default(now())
@@ -53,6 +54,7 @@ model Business {
   passwordResetTokens PasswordResetToken[]
   supplierReturns     SupplierReturn[]
   supplierCreditNotes SupplierCreditNote[]
+  salesReversals      SalesReversal[]
 
   @@map("businesses")
 }
@@ -129,6 +131,7 @@ model User {
   passwordResetTokens      PasswordResetToken[]
   supplierReturnsCreated   SupplierReturn[]     @relation("SupplierReturnCreatedBy")
   supplierReturnsCompleted SupplierReturn[]     @relation("SupplierReturnCompletedBy")
+  salesReversals           SalesReversal[]
 
   @@map("users")
 }
@@ -347,6 +350,7 @@ model Sale {
   payments           SalePayment[]
   paymentAllocations CustomerPaymentAllocation[]
   returns            Return[]
+  reversal           SalesReversal?
 
   @@index([businessId, createdAt])
   @@index([locationId, createdAt])
@@ -1051,4 +1055,24 @@ model SupplierCreditNote {
 
   @@index([businessId, supplierId])
   @@map("supplier_credit_notes")
+}
+
+model SalesReversal {
+  id             String   @id @default(uuid())
+  businessId     String
+  originalSaleId String   @unique
+  reversalNumber String   @unique
+  reason         String
+  totalReversed  Decimal  @db.Decimal(14, 2)
+  paidReversed   Decimal  @default(0) @db.Decimal(14, 2)
+  creditIssued   Decimal  @default(0) @db.Decimal(14, 2)
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  originalSale  Sale     @relation(fields: [originalSaleId], references: [id])
+  createdByUser User     @relation(fields: [createdBy], references: [id])
+
+  @@index([businessId, createdAt])
+  @@map("sales_reversals")
 }

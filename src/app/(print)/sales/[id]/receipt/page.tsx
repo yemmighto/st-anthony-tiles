@@ -5,6 +5,7 @@ import { getAuthContext } from "@/lib/rbac";
 import { redirect } from "next/navigation";
 import { formatNaira } from "@/lib/utils";
 import PrintButton from "./print-button";
+import ReverseButton from "./reverse-button";
 import styles from "./receipt.module.css";
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
@@ -42,6 +43,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
     hour: "2-digit", minute: "2-digit",
   });
 
+  const canReverse =
+    sale.status === "finalized" &&
+    ctx.locationIds.includes(sale.locationId) &&
+    ctx.permissions.has("sales.reverse");
+
   return (
     <div className={styles.page}>
       <div className={styles.toolbar}>
@@ -49,10 +55,33 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         <div className={styles.toolbarActions}>
           <Link href="/sales" className={styles.backLink}>Sales list</Link>
           <PrintButton />
+          {canReverse && (
+            <ReverseButton
+              saleId={sale.id}
+              invoiceNumber={sale.invoiceNumber}
+            />
+          )}
         </div>
       </div>
 
       <div className={styles.receipt} id="receipt">
+        {sale.status === "reversed" && (
+          <div
+            style={{
+              background: "#FEE2E2",
+              color: "#991B1B",
+              padding: "12px 16px",
+              borderRadius: 10,
+              fontSize: 13,
+              fontWeight: 600,
+              marginBottom: 20,
+              textAlign: "center",
+              border: "1px solid #FCA5A5",
+            }}
+          >
+            ⚠️ THIS SALE HAS BEEN REVERSED — NOT A VALID RECEIPT
+          </div>
+        )}
         <div className={styles.header}>
           <div className={styles.businessName}>{sale.business.name}</div>
           <div className={styles.branchLine}>
