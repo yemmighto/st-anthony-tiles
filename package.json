@@ -11,7 +11,9 @@
     "db:studio": "prisma studio",
     "prisma:seed": "tsx prisma/seed.ts",
     "test:acceptance": "tsx tests/acceptance.ts",
-    "test:acceptance:ci": "TEST_BASE_URL=http://localhost:3000 tsx tests/acceptance.ts"
+    "test:acceptance:ci": "TEST_BASE_URL=http://localhost:3000 tsx tests/acceptance.ts",
+    "type-check": "tsc --noEmit",
+    "ci": "prisma generate && tsc --noEmit && next build"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",

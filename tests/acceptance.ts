@@ -43,8 +43,8 @@ async function main() {
       `/api/pos/search?locationId=${stock.locationId}&q=${encodeURIComponent(stock.productVariant.sku.slice(0, 4))}`
     );
     if (res.status !== 200) return { ok: false, details: `status ${res.status}` };
-    const rows = (res.json as { data: unknown[] }).data ?? [];
-    const found = rows.some((r: { sku: string }) => r.sku === stock.productVariant.sku);
+    const rows = (res.json as { data: { sku: string }[] }).data ?? [];
+    const found = rows.some((r) => r.sku === stock.productVariant.sku);
     return {
       ok: found,
       details: found ? `Found ${stock.productVariant.sku}` : `Searched '${stock.productVariant.sku.slice(0, 4)}' → ${rows.length} results, variant not among them`,
