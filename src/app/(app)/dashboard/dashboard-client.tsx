@@ -21,6 +21,7 @@ type KPIs = {
   lowStockCount: number;
   outOfStockCount: number;
   transfersPending: number;
+  inTransitUnits: number;
   shiftsWithVariance: number;
 };
 
@@ -181,6 +182,16 @@ export default function DashboardClient({
             <div className={styles.kpiLabel}>Transfers pending</div>
             <div className={styles.kpiValue}>{kpis.transfersPending}</div>
             <div className={styles.kpiHint}>Awaiting dispatch or receipt</div>
+          </Link>
+          <Link
+            href="/reports/in-transit"
+            className={`${styles.kpi} ${kpis.inTransitUnits > 0 ? styles.kpiWarning : ""}`}
+          >
+            <div className={styles.kpiLabel}>Units in transit</div>
+            <div className={styles.kpiValue}>
+              {kpis.inTransitUnits.toFixed(0)}
+            </div>
+            <div className={styles.kpiHint}>Dispatched, not yet received</div>
           </Link>
           <Link href="/shifts?status=closed" className={`${styles.kpi} ${kpis.shiftsWithVariance > 0 ? styles.kpiWarning : ""}`}>
             <div className={styles.kpiLabel}>Shifts awaiting review</div>

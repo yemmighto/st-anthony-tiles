@@ -34,6 +34,13 @@ const REPORTS = [
     permission: "reports.view",
   },
   {
+    href: "/reports/in-transit",
+    title: "In-transit stock",
+    description:
+      "Stock dispatched between branches but not yet received, with aging.",
+    permission: "inventory.view",
+  },
+  {
     href: "/reports/expenses",
     title: "Expense report",
     description: "Approved expenses grouped by category and branch.",
