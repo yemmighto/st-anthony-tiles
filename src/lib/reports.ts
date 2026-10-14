@@ -47,6 +47,7 @@ export type DashboardKPIs = {
   lowStockCount: number;
   outOfStockCount: number;
   transfersPending: number;
+  inTransitUnits: number;
   shiftsWithVariance: number;
 };
 
@@ -176,6 +177,25 @@ export async function getDashboardKPIs(
     },
   });
 
+  // In-transit: outstanding units on dispatched-but-not-fully-received transfers
+  const inTransitLines = await prisma.stockTransferLine.findMany({
+    where: {
+      transfer: {
+        businessId,
+        status: { in: ["dispatched", "partially_received"] },
+        OR: [
+          { sourceLocationId: { in: locationIds } },
+          { destinationLocationId: { in: locationIds } },
+        ],
+      },
+    },
+    select: { dispatchedQty: true, receivedQty: true },
+  });
+  const inTransitUnits = inTransitLines.reduce(
+    (s, l) => s + Math.max(0, Number(l.dispatchedQty) - Number(l.receivedQty)),
+    0
+  );
+
   const monthSalesTotal = Number(monthSalesAgg._sum.total ?? 0);
   const monthDiscounts = Number(monthSalesAgg._sum.discountTotal ?? 0);
   const monthGrossProfit = monthSalesTotal - monthCOGS;
@@ -200,6 +220,7 @@ export async function getDashboardKPIs(
     outOfStockCount,
     transfersPending,
     shiftsWithVariance,
+    inTransitUnits,
   };
 }
 
