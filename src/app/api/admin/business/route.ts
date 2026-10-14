@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getAuthContext, requirePermission } from "@/lib/rbac";
@@ -79,7 +80,7 @@ export async function PATCH(req: NextRequest) {
         name: input.name ?? undefined,
         currency: input.currency ?? undefined,
         timezone: input.timezone ?? undefined,
-        settings: mergedSettings,
+        settings: mergedSettings as Prisma.InputJsonValue,
       },
       select: {
         id: true,

@@ -49,7 +49,7 @@ export async function createNotification(
  */
 export async function notifyPermission(
   prisma: PrismaClient | Prisma.TransactionClient,
-  params: CreateNotificationParams & { permissionKey: string }
+  params: Omit<CreateNotificationParams, "userId"> & { permissionKey: string }
 ) {
   try {
     const users = await prisma.user.findMany({
