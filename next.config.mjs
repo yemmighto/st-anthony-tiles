@@ -1,3 +1,5 @@
+import { withSentryConfig } from "@sentry/nextjs";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -5,27 +7,19 @@ const nextConfig = {
   async headers() {
     return [
       {
-        // Apply these to every response
         source: "/:path*",
         headers: [
-          // Prevent the browser from sniffing MIME types
           { key: "X-Content-Type-Options", value: "nosniff" },
-          // Prevent the site from being embedded in a frame (clickjacking)
           { key: "X-Frame-Options", value: "DENY" },
-          // Limit referrer leakage
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          // Disable powerful browser APIs we don't use
           {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=(), payment=()",
           },
-          // Force HTTPS in production for 1 year (only takes effect over HTTPS)
           {
             key: "Strict-Transport-Security",
             value: "max-age=31536000; includeSubDomains",
           },
-          // Content Security Policy — allows self, inline styles (needed by Next),
-          // blocks frames and object embeds
           {
             key: "Content-Security-Policy",
             value: [
@@ -34,7 +28,8 @@ const nextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https:",
               "font-src 'self' data:",
-              "connect-src 'self'",
+              // Sentry ingest endpoints (needed for browser error reporting)
+              "connect-src 'self' https://*.ingest.sentry.io https://*.ingest.us.sentry.io",
               "frame-ancestors 'none'",
               "base-uri 'self'",
               "form-action 'self'",
@@ -47,4 +42,18 @@ const nextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Hide Sentry's build-time console output unless there's an error
+  silent: true,
+
+  // Don't upload source maps unless SENTRY_AUTH_TOKEN is set.
+  // This keeps local builds clean until we wire source maps post-Vercel.
+  sourcemaps: {
+    disable: !process.env.SENTRY_AUTH_TOKEN,
+  },
+
+  // Don't fail the production build if Sentry couldn't reach its servers
+  errorHandler: (err) => {
+    console.warn("[sentry] build plugin warning:", err.message);
+  },
+});
