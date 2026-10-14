@@ -41,3 +41,4 @@ tests/*-report.json
 *.bak
 *.bak.*
 coverage/
+tsconfig.tsbuildinfo
