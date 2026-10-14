@@ -42,3 +42,4 @@ tests/*-report.json
 *.bak.*
 coverage/
 tsconfig.tsbuildinfo
+next-env.d.ts
