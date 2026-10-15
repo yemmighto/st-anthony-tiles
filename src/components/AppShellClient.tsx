@@ -14,6 +14,7 @@ import {
   History,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
   PanelLeftClose,
   PanelLeftOpen,
@@ -29,6 +30,7 @@ import {
   Undo2,
   Users,
   Wallet,
+  X,
 } from "lucide-react";
 import styles from "./AppShell.module.css";
 import NotificationBell from "./NotificationBell";
@@ -72,7 +74,6 @@ const NAV: NavGroup[] = [
     items: [
       { href: "/pos", label: "Point of Sale", icon: ShoppingCart },
       { href: "/sales", label: "Sales List", icon: Receipt },
-      { href: "/returns", label: "Customer Returns", icon: RotateCcw },
       { href: "/customers", label: "Customers", icon: Users },
       { href: "/shifts", label: "Shifts", icon: Clock },
     ],
@@ -80,10 +81,16 @@ const NAV: NavGroup[] = [
   {
     label: "Purchasing",
     items: [
-      { href: "/purchases", label: "Purchases", icon: ShoppingBag },
       { href: "/suppliers", label: "Suppliers", icon: Building2 },
-      { href: "/supplier-returns", label: "Supplier Returns", icon: Undo2 },
+      { href: "/purchases", label: "Purchases", icon: ShoppingBag },
       { href: "/transfers", label: "Transfers", icon: Truck },
+    ],
+  },
+  {
+    label: "Returns",
+    items: [
+      { href: "/returns", label: "Customer Returns", icon: Undo2 },
+      { href: "/supplier-returns", label: "Supplier Returns", icon: RotateCcw },
     ],
   },
   {
@@ -114,10 +121,13 @@ export default function AppShellClient({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // Restore desktop collapse preference
   useEffect(() => {
     setMounted(true);
     try {
@@ -133,6 +143,34 @@ export default function AppShellClient({
     } catch {}
   }, [collapsed, mounted]);
 
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  // Close mobile drawer with Escape key
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMobileOpen(false);
+    }
+    if (mobileOpen) {
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }
+  }, [mobileOpen]);
+
+  // Prevent body scroll while mobile drawer is open
+  useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = "hidden";
+    } else {
+      document.body.style.overflow = "";
+    }
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [mobileOpen]);
+
   async function logout() {
     setLoggingOut(true);
     await fetch("/api/auth/logout", { method: "POST" });
@@ -147,16 +185,39 @@ export default function AppShellClient({
 
   return (
     <div className={styles.layout}>
-      <aside className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""}`}>
+      {/* Mobile overlay — click to close drawer */}
+      {mobileOpen && (
+        <div
+          className={styles.overlay}
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`${styles.sidebar} ${collapsed ? styles.collapsed : ""} ${
+          mobileOpen ? styles.mobileOpen : ""
+        }`}
+      >
         <div className={styles.sidebarHeader}>
           <div className={styles.brand}>ST ANTHONY</div>
+          {/* Desktop: collapse/expand toggle */}
           <button
-            className={styles.toggleBtn}
+            className={`${styles.toggleBtn} ${styles.desktopOnly}`}
             onClick={() => setCollapsed((c) => !c)}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
             {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+          </button>
+          {/* Mobile: close drawer */}
+          <button
+            className={`${styles.toggleBtn} ${styles.mobileOnly}`}
+            onClick={() => setMobileOpen(false)}
+            title="Close menu"
+            aria-label="Close menu"
+          >
+            <X size={16} />
           </button>
         </div>
 
@@ -173,6 +234,7 @@ export default function AppShellClient({
                     href={item.href}
                     className={`${styles.navItem} ${active ? styles.navItemActive : ""}`}
                     title={collapsed ? item.label : undefined}
+                    onClick={() => setMobileOpen(false)}
                   >
                     <span className={styles.navIcon}>
                       <Icon size={16} />
@@ -188,9 +250,20 @@ export default function AppShellClient({
 
       <div className={styles.main}>
         <header className={styles.topbar}>
-          <div className={styles.topbarUser}>
-            <span className={styles.userName}>{user.name}</span>
-            <span className={styles.userEmail}>{user.email}</span>
+          <div className={styles.topbarLeft}>
+            {/* Hamburger — mobile only */}
+            <button
+              className={`${styles.hamburger} ${styles.mobileOnly}`}
+              onClick={() => setMobileOpen(true)}
+              title="Open menu"
+              aria-label="Open menu"
+            >
+              <Menu size={20} />
+            </button>
+            <div className={styles.topbarUser}>
+              <span className={styles.userName}>{user.name}</span>
+              <span className={styles.userEmail}>{user.email}</span>
+            </div>
           </div>
           <div className={styles.topbarActions}>
             <NotificationBell />
