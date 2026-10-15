@@ -43,3 +43,4 @@ tests/*-report.json
 coverage/
 tsconfig.tsbuildinfo
 next-env.d.ts
+backups/
