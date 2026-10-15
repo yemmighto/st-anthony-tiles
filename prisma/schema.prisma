@@ -42,6 +42,8 @@ model Business {
   goodsReceipts       GoodsReceipt[]
   supplierPayments    SupplierPayment[]
   auditLogs           AuditLog[]
+  customerOpeningBalances CustomerOpeningBalance[]
+  supplierOpeningBalances SupplierOpeningBalance[]
   transferSeq         Int                  @default(0)
   transfers           StockTransfer[]
   expenses            Expense[]
@@ -121,6 +123,8 @@ model User {
   transferReceipts         TransferReceipt[]
   expensesRecorded         Expense[]            @relation("ExpenseRecordedBy")
   expensesApproved         Expense[]            @relation("ExpenseApprovedBy")
+  customerOpeningBalancesCreated CustomerOpeningBalance[] @relation("CustomerOpeningBalanceCreatedBy")
+  supplierOpeningBalancesCreated SupplierOpeningBalance[] @relation("SupplierOpeningBalanceCreatedBy")
   shiftsAsCashier          CashierShift[]       @relation("ShiftCashier")
   shiftsReviewed           CashierShift[]       @relation("ShiftReviewedBy")
   returnsCreated           Return[]             @relation("ReturnCreatedBy")
@@ -306,6 +310,7 @@ model Customer {
   email       String?
   address     String?
   creditLimit Decimal? @db.Decimal(14, 2)
+  unallocatedCredit Decimal  @default(0) @db.Decimal(14, 2)
   status      String   @default("active")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -315,6 +320,7 @@ model Customer {
   payments    CustomerPayment[]
   returns     Return[]
   creditNotes CustomerCreditNote[]
+  openingBalances CustomerOpeningBalance[]
 
   @@index([businessId, name])
   @@map("customers")
@@ -500,17 +506,20 @@ model CustomerPayment {
 }
 
 model CustomerPaymentAllocation {
-  id              String   @id @default(uuid())
-  paymentId       String
-  saleId          String
-  amountAllocated Decimal  @db.Decimal(14, 2)
-  createdAt       DateTime @default(now())
+  id               String   @id @default(uuid())
+  paymentId        String
+  saleId           String?
+  openingBalanceId String?
+  amountAllocated  Decimal  @db.Decimal(14, 2)
+  createdAt        DateTime @default(now())
 
-  payment CustomerPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  sale    Sale            @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  payment        CustomerPayment         @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  sale           Sale?                   @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  openingBalance CustomerOpeningBalance? @relation(fields: [openingBalanceId], references: [id], onDelete: Cascade)
 
   @@index([paymentId])
   @@index([saleId])
+  @@index([openingBalanceId])
   @@map("customer_payment_allocations")
 }
 
@@ -523,6 +532,7 @@ model Supplier {
   email         String?
   address       String?
   paymentTerms  String?
+  unallocatedCredit Decimal  @default(0) @db.Decimal(14, 2)
   notes         String?
   status        String   @default("active")
   createdAt     DateTime @default(now())
@@ -534,6 +544,7 @@ model Supplier {
   supplierPayments SupplierPayment[]
   returns          SupplierReturn[]
   creditNotes      SupplierCreditNote[]
+  openingBalances SupplierOpeningBalance[]
 
   @@index([businessId, name])
   @@map("suppliers")
@@ -658,17 +669,20 @@ model SupplierPayment {
 }
 
 model SupplierPaymentAllocation {
-  id              String   @id @default(uuid())
-  paymentId       String
-  goodsReceiptId  String
-  amountAllocated Decimal  @db.Decimal(14, 2)
-  createdAt       DateTime @default(now())
+  id               String   @id @default(uuid())
+  paymentId        String
+  goodsReceiptId   String?
+  openingBalanceId String?
+  amountAllocated  Decimal  @db.Decimal(14, 2)
+  createdAt        DateTime @default(now())
 
-  payment      SupplierPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
-  goodsReceipt GoodsReceipt    @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  payment        SupplierPayment         @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  goodsReceipt   GoodsReceipt?           @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  openingBalance SupplierOpeningBalance? @relation(fields: [openingBalanceId], references: [id], onDelete: Cascade)
 
   @@index([paymentId])
   @@index([goodsReceiptId])
+  @@index([openingBalanceId])
   @@map("supplier_payment_allocations")
 }
 
@@ -1075,4 +1089,51 @@ model SalesReversal {
 
   @@index([businessId, createdAt])
   @@map("sales_reversals")
+}
+
+
+// ─────────────────────────────────────────────────
+// Opening Balances
+// ─────────────────────────────────────────────────
+
+model CustomerOpeningBalance {
+  id         String    @id @default(uuid())
+  businessId String
+  customerId String
+  amount     Decimal   @db.Decimal(14, 2)
+  asOfDate   DateTime?
+  notes      String?
+  createdBy  String
+  createdAt  DateTime  @default(now())
+
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  createdByUser User     @relation("CustomerOpeningBalanceCreatedBy", fields: [createdBy], references: [id])
+
+  paymentAllocations CustomerPaymentAllocation[]
+
+  @@index([businessId, customerId])
+  @@index([customerId])
+  @@map("customer_opening_balances")
+}
+
+model SupplierOpeningBalance {
+  id         String    @id @default(uuid())
+  businessId String
+  supplierId String
+  amount     Decimal   @db.Decimal(14, 2)
+  asOfDate   DateTime?
+  notes      String?
+  createdBy  String
+  createdAt  DateTime  @default(now())
+
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  supplier      Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  createdByUser User     @relation("SupplierOpeningBalanceCreatedBy", fields: [createdBy], references: [id])
+
+  paymentAllocations SupplierPaymentAllocation[]
+
+  @@index([businessId, supplierId])
+  @@index([supplierId])
+  @@map("supplier_opening_balances")
 }

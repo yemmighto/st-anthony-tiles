@@ -24,7 +24,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         where: { supplierId: id, businessId: ctx.session.businessId },
         include: {
           paidByUser: { select: { name: true } },
-          allocations: { include: { goodsReceipt: { select: { receiptNumber: true } } } },
+          allocations: {
+            include: {
+              goodsReceipt: { select: { receiptNumber: true } },
+              openingBalance: { select: { id: true, notes: true } },
+            },
+          },
         },
         orderBy: { createdAt: "asc" },
       }),
@@ -57,7 +62,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         reference: p.reference,
         receivedBy: p.paidByUser.name,
         allocations: p.allocations.map((a) => ({
-          receiptNumber: a.goodsReceipt.receiptNumber,
+          kind: a.goodsReceiptId ? "goods_receipt" : "opening_balance",
+          id: a.goodsReceiptId ?? a.openingBalanceId!,
+          receiptNumber: a.goodsReceipt?.receiptNumber ?? null,
+          label: a.goodsReceipt
+            ? a.goodsReceipt.receiptNumber
+            : `Opening balance${a.openingBalance?.notes ? ` — ${a.openingBalance.notes}` : ""}`,
           amount: Number(a.amountAllocated),
         })),
       })),

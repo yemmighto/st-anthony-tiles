@@ -495,52 +495,134 @@ export async function getDebtors(
   businessId: string,
   locationIds: string[]
 ): Promise<DebtorRow[]> {
-  const sales = await prisma.sale.findMany({
-    where: {
-      businessId,
-      locationId: { in: locationIds },
-      status: "finalized",
-      balanceDue: { gt: 0 },
-      customerId: { not: null },
-    },
-    select: {
-      customerId: true,
-      balanceDue: true,
-      createdAt: true,
-      customer: {
-        select: { name: true, phone: true, creditLimit: true },
+  // Load everything we need in parallel
+  const [sales, openingBalances, creditNotes] = await Promise.all([
+    prisma.sale.findMany({
+      where: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        balanceDue: { gt: 0 },
+        customerId: { not: null },
       },
-    },
-  });
+      select: {
+        customerId: true,
+        balanceDue: true,
+        createdAt: true,
+        customer: {
+          select: { name: true, phone: true, creditLimit: true },
+        },
+      },
+    }),
+    prisma.customerOpeningBalance.findMany({
+      where: {
+        businessId,
+        customer: { businessId },
+      },
+      select: {
+        customerId: true,
+        amount: true,
+        createdAt: true,
+        paymentAllocations: { select: { amountAllocated: true } },
+        customer: {
+          select: { name: true, phone: true, creditLimit: true, unallocatedCredit: true },
+        },
+      },
+    }),
+    prisma.customerCreditNote.findMany({
+      where: { businessId, status: "open" },
+      select: { customerId: true, remaining: true },
+    }),
+  ]);
 
-  const grouped = new Map<string, DebtorRow>();
+  // Pre-aggregate credit notes per customer
+  const creditsByCustomer = new Map<string, number>();
+  for (const cn of creditNotes) {
+    creditsByCustomer.set(
+      cn.customerId,
+      (creditsByCustomer.get(cn.customerId) ?? 0) + Number(cn.remaining)
+    );
+  }
+
+  const grouped = new Map<string, DebtorRow & { unallocated?: number }>();
   const now = Date.now();
-  for (const s of sales) {
-    if (!s.customerId || !s.customer) continue;
-    const key = s.customerId;
-    const ageDays = Math.floor((now - s.createdAt.getTime()) / (1000 * 60 * 60 * 24));
-    const debt = Number(s.balanceDue);
 
-    if (!grouped.has(key)) {
-      grouped.set(key, {
-        customerId: key,
-        customerName: s.customer.name,
-        phone: s.customer.phone,
-        creditLimit: s.customer.creditLimit ? Number(s.customer.creditLimit) : null,
+  const ensureRow = (
+    customerId: string,
+    name: string,
+    phone: string | null,
+    creditLimit: number | null
+  ) => {
+    if (!grouped.has(customerId)) {
+      grouped.set(customerId, {
+        customerId,
+        customerName: name,
+        phone,
+        creditLimit,
         debt: 0,
         invoiceCount: 0,
         oldestDueDays: null,
       });
     }
-    const g = grouped.get(key)!;
-    g.debt += debt;
+    return grouped.get(customerId)!;
+  };
+
+  // 1) Sales
+  for (const s of sales) {
+    if (!s.customerId || !s.customer) continue;
+    const ageDays = Math.floor((now - s.createdAt.getTime()) / (1000 * 60 * 60 * 24));
+    const g = ensureRow(
+      s.customerId,
+      s.customer.name,
+      s.customer.phone,
+      s.customer.creditLimit ? Number(s.customer.creditLimit) : null
+    );
+    g.debt += Number(s.balanceDue);
     g.invoiceCount += 1;
     if (g.oldestDueDays === null || ageDays > g.oldestDueDays) {
       g.oldestDueDays = ageDays;
     }
   }
 
-  return Array.from(grouped.values()).sort((a, b) => b.debt - a.debt);
+  // 2) Opening balances (positive only — negative = credit balance)
+  for (const ob of openingBalances) {
+    const allocated = ob.paymentAllocations.reduce(
+      (a, p) => a + Number(p.amountAllocated),
+      0
+    );
+    const amount = Number(ob.amount) - allocated;
+    if (amount <= 0) continue;
+    const ageDays = Math.floor((now - ob.createdAt.getTime()) / (1000 * 60 * 60 * 24));
+    const g = ensureRow(
+      ob.customerId,
+      ob.customer.name,
+      ob.customer.phone,
+      ob.customer.creditLimit ? Number(ob.customer.creditLimit) : null
+    );
+    g.debt += amount;
+    g.invoiceCount += 1;
+    if (g.oldestDueDays === null || ageDays > g.oldestDueDays) {
+      g.oldestDueDays = ageDays;
+    }
+    // Track unallocated credit to subtract later
+    const unalloc = Number(ob.customer.unallocatedCredit ?? 0);
+    if (unalloc > 0) g.unallocated = (g.unallocated ?? 0) + unalloc;
+  }
+
+  // 3) Subtract credits (open credit notes + unallocated cash)
+  for (const [customerId, g] of grouped.entries()) {
+    const credits = creditsByCustomer.get(customerId) ?? 0;
+    g.debt = Math.round((g.debt - credits - (g.unallocated ?? 0)) * 100) / 100;
+    if (g.debt < 0) g.debt = 0;
+  }
+
+  // Drop rows that net to zero
+  const result = Array.from(grouped.values())
+    .map(({ unallocated, ...row }) => row)
+    .filter((r) => r.debt > 0.001)
+    .sort((a, b) => b.debt - a.debt);
+
+  return result;
 }
 
 // ─────────────────────────────────────────────────
@@ -558,37 +640,94 @@ export async function getPayables(
   prisma: PrismaClient,
   businessId: string
 ): Promise<PayableRow[]> {
-  const receipts = await prisma.goodsReceipt.findMany({
-    where: {
-      businessId,
-      status: "confirmed",
-      balanceDue: { gt: 0 },
-    },
-    select: {
-      supplierId: true,
-      balanceDue: true,
-      supplier: { select: { name: true, phone: true } },
-    },
-  });
+  const [receipts, openingBalances, creditNotes] = await Promise.all([
+    prisma.goodsReceipt.findMany({
+      where: {
+        businessId,
+        status: "confirmed",
+        balanceDue: { gt: 0 },
+      },
+      select: {
+        supplierId: true,
+        balanceDue: true,
+        supplier: { select: { name: true, phone: true } },
+      },
+    }),
+    prisma.supplierOpeningBalance.findMany({
+      where: { businessId, supplier: { businessId } },
+      select: {
+        supplierId: true,
+        amount: true,
+        paymentAllocations: { select: { amountAllocated: true } },
+        supplier: {
+          select: { name: true, phone: true, unallocatedCredit: true },
+        },
+      },
+    }),
+    prisma.supplierCreditNote.findMany({
+      where: { businessId, status: "open" },
+      select: { supplierId: true, remaining: true },
+    }),
+  ]);
 
-  const grouped = new Map<string, PayableRow>();
-  for (const r of receipts) {
-    const key = r.supplierId;
-    if (!grouped.has(key)) {
-      grouped.set(key, {
-        supplierId: key,
-        supplierName: r.supplier.name,
-        phone: r.supplier.phone,
+  const creditsBySupplier = new Map<string, number>();
+  for (const cn of creditNotes) {
+    creditsBySupplier.set(
+      cn.supplierId,
+      (creditsBySupplier.get(cn.supplierId) ?? 0) + Number(cn.remaining)
+    );
+  }
+
+  const grouped = new Map<string, PayableRow & { unallocated?: number }>();
+
+  const ensureRow = (supplierId: string, name: string, phone: string | null) => {
+    if (!grouped.has(supplierId)) {
+      grouped.set(supplierId, {
+        supplierId,
+        supplierName: name,
+        phone,
         owed: 0,
         receiptCount: 0,
       });
     }
-    const g = grouped.get(key)!;
+    return grouped.get(supplierId)!;
+  };
+
+  // 1) Unpaid goods receipts
+  for (const r of receipts) {
+    const g = ensureRow(r.supplierId, r.supplier.name, r.supplier.phone);
     g.owed += Number(r.balanceDue);
     g.receiptCount += 1;
   }
 
-  return Array.from(grouped.values()).sort((a, b) => b.owed - a.owed);
+  // 2) Opening balances (positive only — negative = we owe them nothing)
+  for (const ob of openingBalances) {
+    const allocated = ob.paymentAllocations.reduce(
+      (a, p) => a + Number(p.amountAllocated),
+      0
+    );
+    const amount = Number(ob.amount) - allocated;
+    if (amount <= 0) continue;
+    const g = ensureRow(ob.supplierId, ob.supplier.name, ob.supplier.phone);
+    g.owed += amount;
+    g.receiptCount += 1;
+    const unalloc = Number(ob.supplier.unallocatedCredit ?? 0);
+    if (unalloc > 0) g.unallocated = (g.unallocated ?? 0) + unalloc;
+  }
+
+  // 3) Subtract credits
+  for (const [supplierId, g] of grouped.entries()) {
+    const credits = creditsBySupplier.get(supplierId) ?? 0;
+    g.owed = Math.round((g.owed - credits - (g.unallocated ?? 0)) * 100) / 100;
+    if (g.owed < 0) g.owed = 0;
+  }
+
+  const result = Array.from(grouped.values())
+    .map(({ unallocated, ...row }) => row)
+    .filter((r) => r.owed > 0.001)
+    .sort((a, b) => b.owed - a.owed);
+
+  return result;
 }
 
 // ─────────────────────────────────────────────────

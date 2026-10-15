@@ -41,6 +41,16 @@ export async function GET(req: NextRequest) {
           where: { status: "confirmed", balanceDue: { gt: 0 } },
           select: { balanceDue: true },
         },
+        openingBalances: {
+          select: {
+            amount: true,
+            paymentAllocations: { select: { amountAllocated: true } },
+          },
+        },
+        creditNotes: {
+          where: { status: "open" },
+          select: { remaining: true },
+        },
       },
       orderBy: { name: "asc" },
       take: 100,
@@ -56,7 +66,16 @@ export async function GET(req: NextRequest) {
         address: s.address,
         paymentTerms: s.paymentTerms,
         status: s.status,
-        currentBalance: s.goodsReceipts.reduce((sum, r) => sum + Number(r.balanceDue), 0),
+        currentBalance: (() => {
+          const receipts = s.goodsReceipts.reduce((sum, r) => sum + Number(r.balanceDue), 0);
+          const opening = s.openingBalances.reduce((sum, r) => {
+            const allocated = r.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
+            return sum + Number(r.amount) - allocated;
+          }, 0);
+          const credits = s.creditNotes.reduce((sum, r) => sum + Number(r.remaining), 0);
+          const unallocated = Number(s.unallocatedCredit ?? 0);
+          return Math.round((opening + receipts - credits - unallocated) * 100) / 100;
+        })(),
       }))
     );
   } catch (e) {

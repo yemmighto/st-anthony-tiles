@@ -39,7 +39,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           notes: true,
           receivedByUser: { select: { name: true } },
           allocations: {
-            include: { sale: { select: { invoiceNumber: true } } },
+            include: {
+              sale: { select: { invoiceNumber: true } },
+              openingBalance: { select: { id: true, notes: true } },
+            },
           },
         },
         orderBy: { createdAt: "asc" },
@@ -73,7 +76,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         notes: p.notes,
         receivedBy: p.receivedByUser.name,
         allocations: p.allocations.map((a) => ({
-          invoiceNumber: a.sale.invoiceNumber,
+          kind: a.saleId ? "sale" : "opening_balance",
+          id: a.saleId ?? a.openingBalanceId!,
+          invoiceNumber: a.sale?.invoiceNumber ?? null,
+          label: a.sale
+            ? a.sale.invoiceNumber
+            : `Opening balance${a.openingBalance?.notes ? ` — ${a.openingBalance.notes}` : ""}`,
           amount: Number(a.amountAllocated),
         })),
       })),

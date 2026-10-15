@@ -37,6 +37,16 @@ export async function GET(req: NextRequest) {
           where: { status: "finalized", balanceDue: { gt: 0 } },
           select: { balanceDue: true },
         },
+        openingBalances: {
+          select: {
+            amount: true,
+            paymentAllocations: { select: { amountAllocated: true } },
+          },
+        },
+        creditNotes: {
+          where: { status: "open" },
+          select: { remaining: true },
+        },
       },
       orderBy: { name: "asc" },
       take: 100,
@@ -44,7 +54,14 @@ export async function GET(req: NextRequest) {
 
     return ok(
       customers.map((c) => {
-        const debt = c.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
+        const salesDebt = c.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
+        const openingDebt = c.openingBalances.reduce((s, x) => {
+          const allocated = x.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
+          return s + Number(x.amount) - allocated;
+        }, 0);
+        const credits = c.creditNotes.reduce((s, x) => s + Number(x.remaining), 0);
+        const unallocated = Number(c.unallocatedCredit ?? 0);
+        const debt = Math.round((openingDebt + salesDebt - credits - unallocated) * 100) / 100;
         return {
           id: c.id,
           name: c.name,

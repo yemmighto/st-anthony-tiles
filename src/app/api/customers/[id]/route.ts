@@ -27,11 +27,28 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           where: { status: "finalized" },
           select: { balanceDue: true },
         },
+        openingBalances: {
+          select: {
+            amount: true,
+            paymentAllocations: { select: { amountAllocated: true } },
+          },
+        },
+        creditNotes: {
+          where: { status: "open" },
+          select: { remaining: true },
+        },
       },
     });
     if (!customer) return fail("Customer not found", 404);
 
-    const debt = customer.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
+    const salesDebt = customer.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
+    const openingDebt = customer.openingBalances.reduce((s, x) => {
+      const allocated = x.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
+      return s + Number(x.amount) - allocated;
+    }, 0);
+    const credits = customer.creditNotes.reduce((s, x) => s + Number(x.remaining), 0);
+    const unallocated = Number(customer.unallocatedCredit ?? 0);
+    const debt = Math.round((openingDebt + salesDebt - credits - unallocated) * 100) / 100;
 
     return ok({
       id: customer.id,

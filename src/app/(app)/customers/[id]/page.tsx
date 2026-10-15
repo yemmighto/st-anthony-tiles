@@ -15,12 +15,25 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         orderBy: { createdAt: "asc" },
         include: { location: { select: { name: true } } },
       },
+      openingBalances: {
+        select: {
+          amount: true,
+          paymentAllocations: { select: { amountAllocated: true } },
+        },
+      },
+      creditNotes: {
+        where: { status: "open" },
+        select: { remaining: true },
+      },
       payments: {
         orderBy: { createdAt: "asc" },
         include: {
           receivedByUser: { select: { name: true } },
           allocations: {
-            include: { sale: { select: { invoiceNumber: true } } },
+            include: {
+              sale: { select: { invoiceNumber: true } },
+              openingBalance: { select: { id: true, notes: true } },
+            },
           },
         },
       },
@@ -28,7 +41,14 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
   });
   if (!customer) notFound();
 
-  const debt = customer.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
+  const salesDebt = customer.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
+  const openingDebt = customer.openingBalances.reduce((s, x) => {
+    const allocated = x.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
+    return s + Number(x.amount) - allocated;
+  }, 0);
+  const creditsSum = customer.creditNotes.reduce((s, x) => s + Number(x.remaining), 0);
+  const unallocated = Number(customer.unallocatedCredit ?? 0);
+  const debt = Math.round((openingDebt + salesDebt - creditsSum - unallocated) * 100) / 100;
 
   // Build a combined, date-sorted statement
   type Entry = {
@@ -54,7 +74,15 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
       type: "payment" as const,
       ref: p.method + (p.reference ? ` · ${p.reference}` : ""),
       description: p.allocations.length
-        ? `Allocated to ${p.allocations.map((a) => a.sale.invoiceNumber).join(", ")}`
+        ? `Allocated to ${p.allocations
+            .map((a) =>
+              a.sale
+                ? a.sale.invoiceNumber
+                : a.openingBalance
+                ? `Opening balance${a.openingBalance.notes ? ` — ${a.openingBalance.notes}` : ""}`
+                : "Unknown"
+            )
+            .join(", ")}`
         : `Received by ${p.receivedByUser.name}`,
       debit: 0,
       credit: Number(p.amount),
@@ -88,6 +116,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
       }))}
       statement={statement}
       canReceivePayment={ctx.permissions.has("payment.receive")}
+      canManageOpeningBalance={ctx.permissions.has("customer.opening_balance.manage")}
     />
   );
 }

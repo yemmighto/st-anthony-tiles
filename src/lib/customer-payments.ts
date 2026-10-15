@@ -23,11 +23,24 @@ export type RecordPaymentParams = {
 export type RecordPaymentResult = {
   paymentId: string;
   amount: number;
-  allocated: { saleId: string; invoiceNumber: string; amount: number }[];
+  allocated: {
+    kind: "sale" | "opening_balance";
+    id: string;
+    label: string;
+    amount: number;
+  }[];
   unallocated: number;
   idempotentReplay: boolean;
 };
 
+/**
+ * Record a customer payment.
+ *
+ * Allocation order:
+ *   1. Opening balances (oldest first)
+ *   2. Unpaid sales (oldest first)
+ *   3. Leftover → customer.unallocatedCredit (money on account)
+ */
 export async function recordCustomerPayment(
   prisma: Prisma.TransactionClient,
   params: RecordPaymentParams
@@ -47,7 +60,7 @@ export async function recordCustomerPayment(
     throw new PaymentError("Amount must be greater than zero");
   }
 
-  // Idempotency
+  // ── Idempotency ────────────────────────────────────
   const inserted = await prisma.$executeRaw`
     INSERT INTO "idempotency_keys" ("key", "scope", "userId", "createdAt")
     VALUES (${idempotencyKey}, 'customer_payment', ${userId}, NOW())
@@ -63,7 +76,10 @@ export async function recordCustomerPayment(
         where: { id: existing.resultRef },
         include: {
           allocations: {
-            include: { sale: { select: { invoiceNumber: true } } },
+            include: {
+              sale: { select: { invoiceNumber: true } },
+              openingBalance: { select: { id: true, notes: true } },
+            },
           },
         },
       });
@@ -71,8 +87,11 @@ export async function recordCustomerPayment(
         paymentId: payment.id,
         amount: Number(payment.amount),
         allocated: payment.allocations.map((a) => ({
-          saleId: a.saleId,
-          invoiceNumber: a.sale.invoiceNumber,
+          kind: a.saleId ? "sale" : "opening_balance",
+          id: a.saleId ?? a.openingBalanceId!,
+          label: a.sale
+            ? a.sale.invoiceNumber
+            : `Opening balance${a.openingBalance?.notes ? ` — ${a.openingBalance.notes}` : ""}`,
           amount: Number(a.amountAllocated),
         })),
         unallocated: 0,
@@ -82,27 +101,56 @@ export async function recordCustomerPayment(
     throw new PaymentError("Duplicate request in progress", 409);
   }
 
-  // Load customer
+  // ── Validate customer ──────────────────────────────
   const customer = await prisma.customer.findFirst({
     where: { id: customerId, businessId },
   });
   if (!customer) throw new PaymentError("Customer not found", 404);
 
-  // Load unpaid sales (oldest first)
-  const unpaidSales = await prisma.sale.findMany({
-    where: {
-      customerId,
-      status: "finalized",
-      balanceDue: { gt: 0 },
-    },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, invoiceNumber: true, balanceDue: true },
-  });
+  // ── Load opening balances + unpaid sales ───────────
+  const [openingBalances, unpaidSales] = await Promise.all([
+    prisma.customerOpeningBalance.findMany({
+      where: { customerId, businessId },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, amount: true, notes: true, createdAt: true },
+    }),
+    prisma.sale.findMany({
+      where: { customerId, status: "finalized", balanceDue: { gt: 0 } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, invoiceNumber: true, balanceDue: true },
+    }),
+  ]);
 
-  // Allocate
   let remaining = round2(amount);
-  const allocations: { saleId: string; amount: number }[] = [];
+  const allocations: {
+    saleId?: string;
+    openingBalanceId?: string;
+    amount: number;
+  }[] = [];
 
+  // ── 1. Opening balances first ──────────────────────
+  for (const ob of openingBalances) {
+    if (remaining <= 0.001) break;
+    // Skip fully consumed opening balances (opening balances are consumed via allocations)
+    const alreadyAllocated = await prisma.customerPaymentAllocation.aggregate({
+      where: { openingBalanceId: ob.id },
+      _sum: { amountAllocated: true },
+    });
+    const consumed = Number(alreadyAllocated._sum.amountAllocated ?? 0);
+    const obNet = Number(ob.amount);
+    // Only pay down positive opening balances (debts). Negative OBs already act as credit.
+    if (obNet <= 0) continue;
+    const due = round2(obNet - consumed);
+    if (due <= 0.001) continue;
+
+    const take = Math.min(due, remaining);
+    if (take > 0.001) {
+      allocations.push({ openingBalanceId: ob.id, amount: round2(take) });
+      remaining = round2(remaining - take);
+    }
+  }
+
+  // ── 2. Unpaid invoices ─────────────────────────────
   for (const sale of unpaidSales) {
     if (remaining <= 0.001) break;
     const due = Number(sale.balanceDue);
@@ -113,7 +161,7 @@ export async function recordCustomerPayment(
     }
   }
 
-  // Create payment + allocations
+  // ── 3. Create payment + allocations ────────────────
   const payment = await prisma.customerPayment.create({
     data: {
       businessId,
@@ -125,15 +173,18 @@ export async function recordCustomerPayment(
       receivedBy: userId,
       allocations: {
         create: allocations.map((a) => ({
-          saleId: a.saleId,
+          saleId: a.saleId ?? null,
+          openingBalanceId: a.openingBalanceId ?? null,
           amountAllocated: dec(a.amount),
         })),
       },
     },
   });
 
-  // Update each affected sale's paidTotal + balanceDue
+  // ── 4. Apply allocations ───────────────────────────
+  // Sales: bump paidTotal / reduce balanceDue
   for (const a of allocations) {
+    if (!a.saleId) continue;
     const sale = await prisma.sale.findUniqueOrThrow({
       where: { id: a.saleId },
       select: { paidTotal: true, balanceDue: true },
@@ -148,8 +199,20 @@ export async function recordCustomerPayment(
       },
     });
   }
+  // Opening balances: nothing to mutate — consumption is derived
+  // from the sum of allocations on the customer_opening_balances row.
 
-  // Point idempotency at the payment
+  // ── 5. Leftover → unallocatedCredit ────────────────
+  if (remaining > 0.001) {
+    await prisma.customer.update({
+      where: { id: customerId },
+      data: {
+        unallocatedCredit: { increment: dec(remaining) },
+      },
+    });
+  }
+
+  // ── 6. Point idempotency at the payment ────────────
   await prisma.idempotencyKey.update({
     where: { key: idempotencyKey },
     data: { resultRef: payment.id },
@@ -159,10 +222,20 @@ export async function recordCustomerPayment(
     paymentId: payment.id,
     amount,
     allocated: allocations.map((a) => {
-      const s = unpaidSales.find((x) => x.id === a.saleId);
+      if (a.saleId) {
+        const s = unpaidSales.find((x) => x.id === a.saleId);
+        return {
+          kind: "sale" as const,
+          id: a.saleId,
+          label: s?.invoiceNumber ?? "",
+          amount: a.amount,
+        };
+      }
+      const ob = openingBalances.find((x) => x.id === a.openingBalanceId);
       return {
-        saleId: a.saleId,
-        invoiceNumber: s?.invoiceNumber ?? "",
+        kind: "opening_balance" as const,
+        id: a.openingBalanceId!,
+        label: `Opening balance${ob?.notes ? ` — ${ob.notes}` : ""}`,
         amount: a.amount,
       };
     }),

@@ -15,18 +15,40 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
         orderBy: { confirmedAt: "asc" },
         include: { location: { select: { name: true } }, purchaseOrder: { select: { orderNumber: true } } },
       },
+      openingBalances: {
+        select: {
+          amount: true,
+          paymentAllocations: { select: { amountAllocated: true } },
+        },
+      },
+      creditNotes: {
+        where: { status: "open" },
+        select: { remaining: true },
+      },
       supplierPayments: {
         orderBy: { createdAt: "asc" },
         include: {
           paidByUser: { select: { name: true } },
-          allocations: { include: { goodsReceipt: { select: { receiptNumber: true } } } },
+          allocations: {
+            include: {
+              goodsReceipt: { select: { receiptNumber: true } },
+              openingBalance: { select: { id: true, notes: true } },
+            },
+          },
         },
       },
     },
   });
   if (!supplier) notFound();
 
-  const balance = supplier.goodsReceipts.reduce((s, r) => s + Number(r.balanceDue), 0);
+  const receiptsBalance = supplier.goodsReceipts.reduce((s, r) => s + Number(r.balanceDue), 0);
+  const openingBalance = supplier.openingBalances.reduce((s, r) => {
+    const allocated = r.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
+    return s + Number(r.amount) - allocated;
+  }, 0);
+  const creditsSum = supplier.creditNotes.reduce((s, r) => s + Number(r.remaining), 0);
+  const unallocated = Number(supplier.unallocatedCredit ?? 0);
+  const balance = Math.round((openingBalance + receiptsBalance - creditsSum - unallocated) * 100) / 100;
 
   type Entry = {
     date: string;
@@ -51,7 +73,15 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
       type: "payment" as const,
       ref: p.method + (p.reference ? ` · ${p.reference}` : ""),
       description: p.allocations.length
-        ? `Allocated to ${p.allocations.map((a) => a.goodsReceipt.receiptNumber).join(", ")}`
+        ? `Allocated to ${p.allocations
+            .map((a) =>
+              a.goodsReceipt
+                ? a.goodsReceipt.receiptNumber
+                : a.openingBalance
+                ? `Opening balance${a.openingBalance.notes ? ` — ${a.openingBalance.notes}` : ""}`
+                : "Unknown"
+            )
+            .join(", ")}`
         : `Paid by ${p.paidByUser.name}`,
       debit: Number(p.amount),
       credit: 0,
@@ -80,6 +110,7 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
       }}
       statement={statement}
       canPay={ctx.permissions.has("purchase.approve")}
+      canManageOpeningBalance={ctx.permissions.has("supplier.opening_balance.manage")}
     />
   );
 }

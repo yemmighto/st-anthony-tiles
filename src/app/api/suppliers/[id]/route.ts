@@ -16,6 +16,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
           where: { status: "confirmed" },
           select: { balanceDue: true },
         },
+        openingBalances: {
+          select: {
+            amount: true,
+            paymentAllocations: { select: { amountAllocated: true } },
+          },
+        },
+        creditNotes: {
+          where: { status: "open" },
+          select: { remaining: true },
+        },
       },
     });
     if (!supplier) return fail("Supplier not found", 404);
@@ -30,7 +40,16 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       paymentTerms: supplier.paymentTerms,
       notes: supplier.notes,
       status: supplier.status,
-      currentBalance: supplier.goodsReceipts.reduce((s, r) => s + Number(r.balanceDue), 0),
+      currentBalance: (() => {
+        const receipts = supplier.goodsReceipts.reduce((s, r) => s + Number(r.balanceDue), 0);
+        const opening = supplier.openingBalances.reduce((s, r) => {
+          const allocated = r.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
+          return s + Number(r.amount) - allocated;
+        }, 0);
+        const credits = supplier.creditNotes.reduce((s, r) => s + Number(r.remaining), 0);
+        const unallocated = Number(supplier.unallocatedCredit ?? 0);
+        return Math.round((opening + receipts - credits - unallocated) * 100) / 100;
+      })(),
       createdAt: supplier.createdAt,
     });
   } catch (e) {

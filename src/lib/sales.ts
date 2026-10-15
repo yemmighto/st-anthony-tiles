@@ -147,6 +147,28 @@ export async function finalizeSale(
 
   const balanceDue = round2(total - paidTotal);
 
+  // ── 3b) Apply customer unallocated credit (if any) ──
+  let creditApplied = 0;
+  let finalPaidTotal = paidTotal;
+  let finalBalanceDue = balanceDue;
+
+  if (customerId && balanceDue > 0.001) {
+    const custCredit = await prisma.customer.findFirst({
+      where: { id: customerId, businessId },
+      select: { unallocatedCredit: true },
+    });
+    const available = Number(custCredit?.unallocatedCredit ?? 0);
+    if (available > 0.001) {
+      creditApplied = round2(Math.min(available, balanceDue));
+      finalPaidTotal = round2(paidTotal + creditApplied);
+      finalBalanceDue = round2(balanceDue - creditApplied);
+      await prisma.customer.update({
+        where: { id: customerId },
+        data: { unallocatedCredit: { decrement: dec(creditApplied) } },
+      });
+    }
+  }
+
   // ── 4) Credit rules ───────────────────────────────
   if (balanceDue > 0.001) {
     if (!hasCreditPermission) {
@@ -165,11 +187,25 @@ export async function finalizeSale(
     if (!customer) throw new SaleValidationError("Customer not found");
 
     if (customer.creditLimit != null) {
-      const debt = await prisma.sale.aggregate({
-        where: { customerId, status: "finalized", balanceDue: { gt: 0 } },
-        _sum: { balanceDue: true },
-      });
-      const currentDebt = Number(debt._sum.balanceDue ?? 0);
+      const [salesDebt, openingDebt, creditsAgg] = await Promise.all([
+        prisma.sale.aggregate({
+          where: { customerId, status: "finalized", balanceDue: { gt: 0 } },
+          _sum: { balanceDue: true },
+        }),
+        prisma.customerOpeningBalance.aggregate({
+          where: { customerId, businessId },
+          _sum: { amount: true },
+        }),
+        prisma.customerCreditNote.aggregate({
+          where: { customerId, businessId, status: "open" },
+          _sum: { remaining: true },
+        }),
+      ]);
+      const currentDebt = round2(
+        Number(salesDebt._sum.balanceDue ?? 0) +
+          Number(openingDebt._sum.amount ?? 0) -
+          Number(creditsAgg._sum.remaining ?? 0)
+      );
       const newDebt = round2(currentDebt + balanceDue);
       const limit = Number(customer.creditLimit);
       if (newDebt > limit) {
@@ -226,8 +262,8 @@ export async function finalizeSale(
       discountTotal: dec(discountTotal),
       taxTotal: dec(0),
       total: dec(total),
-      paidTotal: dec(paidTotal),
-      balanceDue: dec(balanceDue),
+      paidTotal: dec(finalPaidTotal),
+      balanceDue: dec(finalBalanceDue),
       notes: notes || null,
       lines: {
         create: computedLines.map((l) => ({
@@ -241,11 +277,22 @@ export async function finalizeSale(
         })),
       },
       payments: {
-        create: payments.map((p) => ({
-          method: p.method,
-          amount: dec(p.amount),
-          reference: p.reference || null,
-        })),
+        create: [
+          ...payments.map((p) => ({
+            method: p.method,
+            amount: dec(p.amount),
+            reference: p.reference || null,
+          })),
+          ...(creditApplied > 0
+            ? [
+                {
+                  method: "credit",
+                  amount: dec(creditApplied),
+                  reference: "Applied from customer credit balance",
+                },
+              ]
+            : []),
+        ],
       },
     },
     select: { id: true, invoiceNumber: true },

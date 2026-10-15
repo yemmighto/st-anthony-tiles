@@ -165,15 +165,41 @@ export async function confirmGoodsReceipt(
     });
   }
 
+  // ── Apply supplier unallocated credit (if any) ────
+  let creditApplied = 0;
+  let finalPaidTotal = 0;
+  let finalBalanceDue = receiptTotal;
+
+  const supplier = await tx.supplier.findFirst({
+    where: { id: receipt.supplierId, businessId },
+    select: { unallocatedCredit: true },
+  });
+  const available = Number(supplier?.unallocatedCredit ?? 0);
+  if (available > 0.001 && receiptTotal > 0.001) {
+    creditApplied = round2(Math.min(available, receiptTotal));
+    finalPaidTotal = creditApplied;
+    finalBalanceDue = round2(receiptTotal - creditApplied);
+    await tx.supplier.update({
+      where: { id: receipt.supplierId },
+      data: { unallocatedCredit: { decrement: dec(creditApplied) } },
+    });
+  }
+
   // ── Update receipt totals + status ────────────────
+  const creditNote = creditApplied > 0
+    ? (receipt.notes ? `${receipt.notes}\n` : "") +
+      `Credit applied: ${creditApplied.toLocaleString()}`
+    : receipt.notes;
+
   await tx.goodsReceipt.update({
     where: { id: receipt.id },
     data: {
       status: "confirmed",
       confirmedAt: new Date(),
       totalAmount: dec(receiptTotal),
-      paidTotal: dec(0),
-      balanceDue: dec(receiptTotal),
+      paidTotal: dec(finalPaidTotal),
+      balanceDue: dec(finalBalanceDue),
+      notes: creditNote,
     },
   });
 
@@ -217,7 +243,11 @@ export async function confirmGoodsReceipt(
 }
 
 // ─────────────────────────────────────────────────
-// Record supplier payment (FIFO to oldest receipts)
+// Record supplier payment
+// Allocation order:
+//   1. Opening balances (oldest first)
+//   2. Unpaid goods receipts (oldest first by confirmedAt)
+//   3. Leftover → supplier.unallocatedCredit (money on account)
 // ─────────────────────────────────────────────────
 export type RecordSupplierPaymentParams = {
   businessId: string;
@@ -236,7 +266,12 @@ export async function recordSupplierPayment(
 ): Promise<{
   paymentId: string;
   amount: number;
-  allocated: { receiptId: string; receiptNumber: string; amount: number }[];
+  allocated: {
+    kind: "goods_receipt" | "opening_balance";
+    id: string;
+    label: string;
+    amount: number;
+  }[];
   unallocated: number;
   idempotentReplay: boolean;
 }> {
@@ -246,6 +281,7 @@ export async function recordSupplierPayment(
     throw new PurchaseError("Amount must be greater than zero");
   }
 
+  // ── Idempotency ──────────────────────────────────────
   const inserted = await tx.$executeRaw`
     INSERT INTO "idempotency_keys" ("key", "scope", "userId", "createdAt")
     VALUES (${idempotencyKey}, 'supplier_payment', ${userId}, NOW())
@@ -256,14 +292,24 @@ export async function recordSupplierPayment(
     if (existing?.resultRef) {
       const p = await tx.supplierPayment.findUniqueOrThrow({
         where: { id: existing.resultRef },
-        include: { allocations: { include: { goodsReceipt: { select: { receiptNumber: true } } } } },
+        include: {
+          allocations: {
+            include: {
+              goodsReceipt: { select: { receiptNumber: true } },
+              openingBalance: { select: { id: true, notes: true } },
+            },
+          },
+        },
       });
       return {
         paymentId: p.id,
         amount: Number(p.amount),
         allocated: p.allocations.map((a) => ({
-          receiptId: a.goodsReceiptId,
-          receiptNumber: a.goodsReceipt.receiptNumber,
+          kind: a.goodsReceiptId ? "goods_receipt" : "opening_balance",
+          id: a.goodsReceiptId ?? a.openingBalanceId!,
+          label: a.goodsReceipt
+            ? a.goodsReceipt.receiptNumber
+            : `Opening balance${a.openingBalance?.notes ? ` — ${a.openingBalance.notes}` : ""}`,
           amount: Number(a.amountAllocated),
         })),
         unallocated: 0,
@@ -273,27 +319,63 @@ export async function recordSupplierPayment(
     throw new PurchaseError("Duplicate request in progress", 409);
   }
 
+  // ── Validate supplier ────────────────────────────────
   const supplier = await tx.supplier.findFirst({ where: { id: supplierId, businessId } });
   if (!supplier) throw new PurchaseError("Supplier not found", 404);
 
-  const unpaidReceipts = await tx.goodsReceipt.findMany({
-    where: { supplierId: supplierId, businessId, status: "confirmed", balanceDue: { gt: 0 } },
-    orderBy: { confirmedAt: "asc" },
-    select: { id: true, receiptNumber: true, balanceDue: true },
-  });
+  // ── Load opening balances + unpaid receipts ──────────
+  const [openingBalances, unpaidReceipts] = await Promise.all([
+    tx.supplierOpeningBalance.findMany({
+      where: { supplierId, businessId },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, amount: true, notes: true },
+    }),
+    tx.goodsReceipt.findMany({
+      where: { supplierId, businessId, status: "confirmed", balanceDue: { gt: 0 } },
+      orderBy: { confirmedAt: "asc" },
+      select: { id: true, receiptNumber: true, balanceDue: true },
+    }),
+  ]);
 
   let remaining = round2(amount);
-  const allocations: { receiptId: string; amount: number }[] = [];
+  const allocations: {
+    goodsReceiptId?: string;
+    openingBalanceId?: string;
+    amount: number;
+  }[] = [];
+
+  // ── 1. Opening balances first ────────────────────────
+  for (const ob of openingBalances) {
+    if (remaining <= 0.001) break;
+    const obNet = Number(ob.amount);
+    if (obNet <= 0) continue; // skip credit-side opening balances
+    const alreadyAllocated = await tx.supplierPaymentAllocation.aggregate({
+      where: { openingBalanceId: ob.id },
+      _sum: { amountAllocated: true },
+    });
+    const consumed = Number(alreadyAllocated._sum.amountAllocated ?? 0);
+    const due = round2(obNet - consumed);
+    if (due <= 0.001) continue;
+
+    const take = Math.min(due, remaining);
+    if (take > 0.001) {
+      allocations.push({ openingBalanceId: ob.id, amount: round2(take) });
+      remaining = round2(remaining - take);
+    }
+  }
+
+  // ── 2. Unpaid goods receipts ─────────────────────────
   for (const r of unpaidReceipts) {
     if (remaining <= 0.001) break;
     const due = Number(r.balanceDue);
     const take = Math.min(due, remaining);
     if (take > 0.001) {
-      allocations.push({ receiptId: r.id, amount: round2(take) });
+      allocations.push({ goodsReceiptId: r.id, amount: round2(take) });
       remaining = round2(remaining - take);
     }
   }
 
+  // ── 3. Create payment + allocations ──────────────────
   const payment = await tx.supplierPayment.create({
     data: {
       businessId,
@@ -305,29 +387,44 @@ export async function recordSupplierPayment(
       paidBy: userId,
       allocations: {
         create: allocations.map((a) => ({
-          goodsReceiptId: a.receiptId,
+          goodsReceiptId: a.goodsReceiptId ?? null,
+          openingBalanceId: a.openingBalanceId ?? null,
           amountAllocated: dec(a.amount),
         })),
       },
     },
   });
 
+  // ── 4. Apply allocations to goods receipts ───────────
   for (const a of allocations) {
+    if (!a.goodsReceiptId) continue;
     const r = await tx.goodsReceipt.findUniqueOrThrow({
-      where: { id: a.receiptId },
+      where: { id: a.goodsReceiptId },
       select: { paidTotal: true, balanceDue: true },
     });
     const newPaid = round2(Number(r.paidTotal) + a.amount);
     const newBalance = round2(Number(r.balanceDue) - a.amount);
     await tx.goodsReceipt.update({
-      where: { id: a.receiptId },
+      where: { id: a.goodsReceiptId },
       data: {
         paidTotal: dec(newPaid),
         balanceDue: dec(Math.max(0, newBalance)),
       },
     });
   }
+  // Opening balances: consumption derived from allocations sum.
 
+  // ── 5. Leftover → unallocatedCredit ──────────────────
+  if (remaining > 0.001) {
+    await tx.supplier.update({
+      where: { id: supplierId },
+      data: {
+        unallocatedCredit: { increment: dec(remaining) },
+      },
+    });
+  }
+
+  // ── 6. Point idempotency at payment ──────────────────
   await tx.idempotencyKey.update({
     where: { key: idempotencyKey },
     data: { resultRef: payment.id },
@@ -337,10 +434,25 @@ export async function recordSupplierPayment(
     paymentId: payment.id,
     amount,
     allocated: allocations.map((a) => {
-      const r = unpaidReceipts.find((x) => x.id === a.receiptId);
-      return { receiptId: a.receiptId, receiptNumber: r?.receiptNumber ?? "", amount: a.amount };
+      if (a.goodsReceiptId) {
+        const r = unpaidReceipts.find((x) => x.id === a.goodsReceiptId);
+        return {
+          kind: "goods_receipt" as const,
+          id: a.goodsReceiptId,
+          label: r?.receiptNumber ?? "",
+          amount: a.amount,
+        };
+      }
+      const ob = openingBalances.find((x) => x.id === a.openingBalanceId);
+      return {
+        kind: "opening_balance" as const,
+        id: a.openingBalanceId!,
+        label: `Opening balance${ob?.notes ? ` — ${ob.notes}` : ""}`,
+        amount: a.amount,
+      };
     }),
     unallocated: remaining,
     idempotentReplay: false,
   };
 }
+

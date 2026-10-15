@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../customers.module.css";
 import { formatNaira } from "@/lib/utils";
+import OpeningBalanceSection from "@/components/OpeningBalanceSection";
 
 type Customer = {
   id: string;
@@ -31,11 +32,13 @@ export default function CustomerDetailClient({
   sales,
   statement,
   canReceivePayment,
+  canManageOpeningBalance,
 }: {
   customer: Customer;
   sales: { id: string; invoiceNumber: string; date: string; total: number; paidTotal: number; balanceDue: number }[];
   statement: StatementEntry[];
   canReceivePayment: boolean;
+  canManageOpeningBalance: boolean;
 }) {
   const router = useRouter();
   const [payOpen, setPayOpen] = useState(false);
@@ -137,6 +140,12 @@ export default function CustomerDetailClient({
           </table>
         )}
       </div>
+
+      <OpeningBalanceSection
+        kind="customer"
+        entityId={customer.id}
+        canManage={canManageOpeningBalance}
+      />
 
       {payOpen && (
         <RecordPaymentModal
