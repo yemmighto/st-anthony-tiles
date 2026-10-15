@@ -17,31 +17,32 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client
-
-      - name: Take backup
+      - name: Take backup via Docker (Postgres 18 client)
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: |
           set -euo pipefail
           mkdir -p backups
           TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-          OUT="backups/backup-$TIMESTAMP.sql"
+          OUT_ABS="$PWD/backups/backup-$TIMESTAMP.sql"
 
-          echo "── Dumping to $OUT ──"
-          pg_dump "$DATABASE_URL" \
-            --no-owner \
-            --no-privileges \
-            --clean \
-            --if-exists \
-            --format=plain \
-            --file="$OUT"
+          echo "── Dumping to backups/backup-$TIMESTAMP.sql ──"
 
-          SIZE=$(wc -c < "$OUT" | tr -d ' ')
-          LINES=$(wc -l < "$OUT" | tr -d ' ')
+          # Use the postgres:18 image so pg_dump matches Neon's server version
+          docker run --rm \
+            -e PGURL="$DATABASE_URL" \
+            -v "$PWD/backups:/out" \
+            postgres:18 \
+            sh -c 'pg_dump "$PGURL" \
+              --no-owner \
+              --no-privileges \
+              --clean \
+              --if-exists \
+              --format=plain \
+              --file=/out/backup-'"$TIMESTAMP"'.sql'
+
+          SIZE=$(wc -c < "$OUT_ABS" | tr -d ' ')
+          LINES=$(wc -l < "$OUT_ABS" | tr -d ' ')
           echo "── Done ──"
           echo "  size:  $SIZE bytes"
           echo "  lines: $LINES"
