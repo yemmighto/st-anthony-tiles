@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getAuthContext, requirePermission } from "@/lib/rbac";
+import { ALL_BRANCH_ROLES } from "@/lib/permissions";
 import { ok, created, fail, handleError } from "@/lib/api";
 
 export async function GET() {
@@ -33,7 +34,10 @@ export async function GET() {
 
 const branchSchema = z.object({
   name: z.string().min(2),
-  code: z.string().min(2).regex(/^[A-Z0-9-]+$/, "Use uppercase letters, digits, and dashes only"),
+  code: z
+    .string()
+    .min(2)
+    .regex(/^[A-Z0-9-]+$/, "Use uppercase letters, digits, and dashes only"),
   address: z.string().optional(),
   type: z.enum(["branch", "warehouse", "transit"]).default("branch"),
 });
@@ -50,17 +54,55 @@ export async function POST(req: NextRequest) {
     });
     if (existing) return fail("A branch with this code already exists", 409);
 
-    const branch = await prisma.location.create({
-      data: {
-        businessId: ctx.session.businessId,
-        name: input.name,
-        code: input.code,
-        address: input.address,
-        type: input.type,
-      },
+    // Single transaction:
+    //   1. Create the location
+    //   2. Auto-grant user_location_access to every active user
+    //      holding an all-branch role (see ALL_BRANCH_ROLES)
+    const result = await prisma.$transaction(async (tx) => {
+      const branch = await tx.location.create({
+        data: {
+          businessId: ctx.session.businessId,
+          name: input.name,
+          code: input.code,
+          address: input.address,
+          type: input.type,
+        },
+      });
+
+      const allBranchUsers = await tx.user.findMany({
+        where: {
+          businessId: ctx.session.businessId,
+          status: "active",
+          userRoles: {
+            some: {
+              role: {
+                name: { in: [...ALL_BRANCH_ROLES] },
+              },
+            },
+          },
+        },
+        select: { id: true },
+      });
+
+      let autoGrantedCount = 0;
+      if (allBranchUsers.length > 0) {
+        const insert = await tx.userLocationAccess.createMany({
+          data: allBranchUsers.map((u) => ({
+            userId: u.id,
+            locationId: branch.id,
+          })),
+          skipDuplicates: true,
+        });
+        autoGrantedCount = insert.count;
+      }
+
+      return { branch, autoGrantedCount };
     });
 
-    return created(branch);
+    return created({
+      ...result.branch,
+      autoGrantedTo: result.autoGrantedCount,
+    });
   } catch (e) {
     return handleError(e);
   }
