@@ -1,0 +1,60 @@
+name: Weekly Backup
+
+on:
+  # Every Sunday at 03:00 UTC
+  schedule:
+    - cron: "0 3 * * 0"
+  # Also allow manual trigger from the Actions tab
+  workflow_dispatch:
+
+jobs:
+  backup:
+    name: pg_dump production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Take backup
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          mkdir -p backups
+          TIMESTAMP=$(date +%Y%m%d-%H%M%S)
+          OUT="backups/backup-$TIMESTAMP.sql"
+
+          echo "── Dumping to $OUT ──"
+          pg_dump "$DATABASE_URL" \
+            --no-owner \
+            --no-privileges \
+            --clean \
+            --if-exists \
+            --format=plain \
+            --file="$OUT"
+
+          SIZE=$(wc -c < "$OUT" | tr -d ' ')
+          LINES=$(wc -l < "$OUT" | tr -d ' ')
+          echo "── Done ──"
+          echo "  size:  $SIZE bytes"
+          echo "  lines: $LINES"
+
+          if [ "$SIZE" -lt 50000 ]; then
+            echo "✗ Dump is suspiciously small ($SIZE bytes)." >&2
+            exit 1
+          fi
+
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-backup
+          path: backups/*.sql
+          retention-days: 90
+          if-no-files-found: error
