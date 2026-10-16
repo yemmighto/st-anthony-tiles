@@ -52,6 +52,38 @@ type Order = {
   lines: Line[];
 };
 
+type Delivery = {
+  id: string;
+  deliveryNumber: string;
+  status: string;
+  deliveredAt: string | null;
+  deliveredBy: string | null;
+  deliveredByPhone: string | null;
+  destinationState: string | null;
+  destinationAddress: string | null;
+  deliveryCostPaidByUs: number;
+  deliveryBilledToCustomer: number;
+  deliveryPaidBy: string;
+  proofNotes: string | null;
+  recordedBy: string;
+  createdAt: string;
+};
+
+type LinkedPO = {
+  id: string;
+  orderNumber: string;
+  status: string;
+  supplier: { id: string; name: string };
+  destination: { id: string; name: string } | null;
+  shippingAddress: string | null;
+  shippingState: string | null;
+  linesCount: number;
+  totalCost: number;
+  receiptsCount: number;
+  notes: string | null;
+  createdAt: string;
+};
+
 const statusClass: Record<string, string> = {
   draft: styles.badgeDraft,
   confirmed: styles.badgeConfirmed,
@@ -67,17 +99,30 @@ export default function OrderDetailClient({
   canEdit,
   canConfirm,
   canCancel,
+  canClose,
+  canLinkPurchase,
+  purchaseOrders,
+  canRecordDelivery,
+  deliveries,
 }: {
   order: Order;
   canEdit: boolean;
   canConfirm: boolean;
   canCancel: boolean;
+  canClose: boolean;
+  canLinkPurchase: boolean;
+  purchaseOrders: LinkedPO[];
+  canRecordDelivery: boolean;
+  deliveries: Delivery[];
 }) {
   const router = useRouter();
   const [addLineOpen, setAddLineOpen] = useState(false);
   const [editLine, setEditLine] = useState<Line | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [createPOOpen, setCreatePOOpen] = useState(false);
+  const [deliveryOpen, setDeliveryOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const netCash = order.cashIn - order.cashOut;
@@ -95,12 +140,52 @@ export default function OrderDetailClient({
     router.refresh();
   }
 
+  async function doClose() {
+    if (!confirm("Close this order? It becomes read-only.")) return;
+    setError(null);
+    setClosing(true);
+    const res = await fetch(`/api/orders/${order.id}/close`, { method: "POST" });
+    const json = await res.json();
+    setClosing(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to close");
+      return;
+    }
+    router.refresh();
+  }
+
   async function removeLine(lineId: string) {
     if (!confirm("Remove this line?")) return;
     const res = await fetch(`/api/orders/${order.id}/lines/${lineId}`, { method: "DELETE" });
     const json = await res.json();
     if (!res.ok) {
       alert(json?.error?.message || "Failed to remove");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function unlinkPO(poId: string, poNumber: string) {
+    if (!confirm(`Unlink ${poNumber}? This will delete the draft PO and its links.`)) return;
+    const res = await fetch(`/api/orders/${order.id}/purchase-orders/${poId}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      alert(json?.error?.message || "Failed to unlink");
+      return;
+    }
+    router.refresh();
+  }
+
+  async function deleteDelivery(deliveryId: string, deliveryNumber: string) {
+    if (!confirm(`Delete ${deliveryNumber}? The order will revert to "confirmed".`)) return;
+    const res = await fetch(`/api/orders/${order.id}/delivery/${deliveryId}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      alert(json?.error?.message || "Failed to delete delivery");
       return;
     }
     router.refresh();
@@ -130,6 +215,11 @@ export default function OrderDetailClient({
           {canConfirm && (
             <button className={styles.primaryBtn} onClick={doConfirm} disabled={confirming}>
               {confirming ? "Confirming…" : "Confirm order"}
+            </button>
+          )}
+          {canClose && (
+            <button className={styles.primaryBtn} onClick={doClose} disabled={closing}>
+              {closing ? "Closing…" : "Close order"}
             </button>
           )}
           {canCancel && (
@@ -295,23 +385,161 @@ export default function OrderDetailClient({
         )}
       </div>
 
-      {/* Future sections placeholder */}
+      {/* Linked Purchase Orders */}
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Linked Purchase Orders</h2>
+          <h2 className={styles.cardTitle}>
+            Linked Purchase Orders ({purchaseOrders.length})
+          </h2>
+          {canLinkPurchase && (
+            <button className={styles.secondaryBtn} onClick={() => setCreatePOOpen(true)}>
+              + Create PO
+            </button>
+          )}
         </div>
-        <div className={styles.muted}>
-          Coming in D3 — you'll create POs to suppliers here and track their cost.
-        </div>
+
+        {purchaseOrders.length === 0 ? (
+          <div className={styles.muted}>
+            No purchase orders yet.
+            {canLinkPurchase && " Click + Create PO to place an order with a supplier."}
+          </div>
+        ) : (
+          <table className={styles.table} style={{ border: "none", borderRadius: 0 }}>
+            <thead>
+              <tr>
+                <th>PO #</th>
+                <th>Supplier</th>
+                <th>Destination</th>
+                <th className={styles.num}>Lines</th>
+                <th className={styles.num}>Cost</th>
+                <th>Status</th>
+                <th style={{ width: 90 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {purchaseOrders.map((po) => (
+                <tr key={po.id}>
+                  <td>
+                    <Link href={`/purchases/${po.id}`} className={styles.link}>
+                      {po.orderNumber}
+                    </Link>
+                  </td>
+                  <td>{po.supplier.name}</td>
+                  <td className={styles.muted}>
+                    {po.destination
+                      ? po.destination.name
+                      : [po.shippingState, po.shippingAddress].filter(Boolean).join(" · ") || "—"}
+                  </td>
+                  <td className={styles.num}>{po.linesCount}</td>
+                  <td className={styles.num}>{formatNaira(po.totalCost)}</td>
+                  <td>
+                    <span className={styles.badge} style={{ background: "#F3F4F6", color: "#4B5563" }}>
+                      {po.status}
+                    </span>
+                  </td>
+                  <td className={styles.num}>
+                    {canLinkPurchase && po.status === "draft" && po.receiptsCount === 0 && (
+                      <button
+                        className={styles.iconBtn}
+                        title="Unlink"
+                        onClick={() => unlinkPO(po.id, po.orderNumber)}
+                      >
+                        ×
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
+      {/* Delivery */}
       <div className={styles.card}>
         <div className={styles.cardHeader}>
           <h2 className={styles.cardTitle}>Delivery</h2>
+          {canRecordDelivery && deliveries.length === 0 && (
+            <button className={styles.secondaryBtn} onClick={() => setDeliveryOpen(true)}>
+              Record delivery
+            </button>
+          )}
         </div>
-        <div className={styles.muted}>
-          Coming in D4 — record the delivery event, delivery fee, and driver.
-        </div>
+
+        {deliveries.length === 0 ? (
+          <div className={styles.muted}>
+            Not yet delivered.
+            {canRecordDelivery && " Click Record delivery once the goods reach the customer."}
+          </div>
+        ) : (
+          deliveries.map((d) => (
+            <div key={d.id} style={{ marginBottom: 16 }}>
+              <div className={styles.grid2} style={{ rowGap: 12 }}>
+                <div>
+                  <div className={styles.kpiLabel}>Delivery #</div>
+                  <div style={{ fontWeight: 500 }}>{d.deliveryNumber}</div>
+                </div>
+                <div>
+                  <div className={styles.kpiLabel}>Delivered at</div>
+                  <div>
+                    {d.deliveredAt
+                      ? new Date(d.deliveredAt).toLocaleString("en-NG", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })
+                      : "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className={styles.kpiLabel}>Driver</div>
+                  <div>
+                    {d.deliveredBy || "—"}
+                    {d.deliveredByPhone ? ` · ${d.deliveredByPhone}` : ""}
+                  </div>
+                </div>
+                <div>
+                  <div className={styles.kpiLabel}>Destination</div>
+                  <div>
+                    {[d.destinationState, d.destinationAddress].filter(Boolean).join(" · ") ||
+                      "—"}
+                  </div>
+                </div>
+                <div>
+                  <div className={styles.kpiLabel}>Cost we paid</div>
+                  <div>{formatNaira(d.deliveryCostPaidByUs)}</div>
+                </div>
+                <div>
+                  <div className={styles.kpiLabel}>Billed to customer</div>
+                  <div>{formatNaira(d.deliveryBilledToCustomer)}</div>
+                </div>
+              </div>
+              {d.proofNotes && (
+                <div style={{ marginTop: 12 }}>
+                  <div className={styles.kpiLabel}>Notes</div>
+                  <div style={{ whiteSpace: "pre-wrap" }}>{d.proofNotes}</div>
+                </div>
+              )}
+              <div style={{ marginTop: 12, display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                {canRecordDelivery && (
+                  <>
+                    <button
+                      className={styles.secondaryBtn}
+                      onClick={() => setDeliveryOpen(true)}
+                    >
+                      Edit delivery
+                    </button>
+                    <button
+                      className={styles.dangerBtn}
+                      onClick={() => deleteDelivery(d.id, d.deliveryNumber)}
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))
+        )}
       </div>
 
       {addLineOpen && (
@@ -332,6 +560,29 @@ export default function OrderDetailClient({
           onClose={() => setEditLine(null)}
           onSaved={() => {
             setEditLine(null);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {createPOOpen && (
+        <CreatePOModal
+          order={order}
+          onClose={() => setCreatePOOpen(false)}
+          onSaved={() => {
+            setCreatePOOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {deliveryOpen && (
+        <DeliveryModal
+          order={order}
+          existing={deliveries[0] ?? null}
+          onClose={() => setDeliveryOpen(false)}
+          onSaved={() => {
+            setDeliveryOpen(false);
             router.refresh();
           }}
         />
@@ -599,6 +850,456 @@ function CancelModal({
             </button>
             <button type="submit" className={styles.dangerBtn} disabled={saving}>
               {saving ? "Cancelling…" : "Cancel order"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Create PO modal
+// ─────────────────────────────────────────────────
+type Supplier = { id: string; name: string };
+
+type POLineState = {
+  orderLineId: string;
+  productVariantId: string;
+  productName: string;
+  sku: string;
+  baseUnit: string;
+  maxQty: number;              // order qty − already linked
+  included: boolean;
+  orderedQty: string;
+  unitCost: string;
+};
+
+function CreatePOModal({
+  order,
+  onClose,
+  onSaved,
+}: {
+  order: Order;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierId, setSupplierId] = useState("");
+  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<POLineState[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/suppliers").then((r) => r.json()).then((j) => setSuppliers(j.data || []));
+  }, []);
+
+  // Build the initial line list from the order's lines
+  useEffect(() => {
+    const initial: POLineState[] = order.lines
+      .map((l) => {
+        const alreadyLinked = l.purchaseLinks.reduce((s, pl) => s + pl.quantityLinked, 0);
+        const remaining = l.quantity - alreadyLinked;
+        return {
+          orderLineId: l.id,
+          productVariantId: l.productVariantId,
+          productName: l.productName,
+          sku: l.sku,
+          baseUnit: l.baseUnit,
+          maxQty: remaining,
+          included: remaining > 0.001,
+          orderedQty: remaining > 0.001 ? String(remaining) : "",
+          unitCost: l.costUnitPrice != null ? String(l.costUnitPrice) : "",
+        };
+      })
+      .filter((l) => l.maxQty > 0.001);
+    setLines(initial);
+  }, [order.lines]);
+
+  function toggleLine(idx: number) {
+    setLines((ls) =>
+      ls.map((l, i) => (i === idx ? { ...l, included: !l.included } : l))
+    );
+  }
+
+  function updateLine(idx: number, patch: Partial<POLineState>) {
+    setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
+  }
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    if (!supplierId) { setError("Select a supplier"); return; }
+
+    const included = lines.filter((l) => l.included);
+    if (included.length === 0) { setError("Select at least one line"); return; }
+
+    const payloadLines = included.map((l) => {
+      const qty = Number(l.orderedQty);
+      const cost = Number(l.unitCost);
+      if (!Number.isFinite(qty) || qty <= 0) throw new Error(`Invalid qty for ${l.sku}`);
+      if (!Number.isFinite(cost) || cost < 0) throw new Error(`Invalid cost for ${l.sku}`);
+      if (qty > l.maxQty + 0.001) throw new Error(`Qty for ${l.sku} exceeds ${l.maxQty}`);
+      return {
+        productVariantId: l.productVariantId,
+        orderedQty: qty,
+        unitCost: cost,
+      };
+    });
+
+    setLoading(true);
+    const res = await fetch(`/api/orders/${order.id}/purchase-orders`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        supplierId,
+        notes: notes || null,
+        lines: payloadLines,
+      }),
+    });
+    const json = await res.json();
+    setLoading(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to create PO");
+      return;
+    }
+    onSaved();
+  }
+
+  const totalCost = lines
+    .filter((l) => l.included)
+    .reduce((s, l) => {
+      const q = Number(l.orderedQty) || 0;
+      const c = Number(l.unitCost) || 0;
+      return s + q * c;
+    }, 0);
+
+  return (
+    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={styles.modal} style={{ maxWidth: 720 }}>
+        <h2 className={styles.modalTitle}>Create purchase order for {order.orderNumber}</h2>
+        {error && <div className={styles.error}>{error}</div>}
+
+        <form onSubmit={submit}>
+          <div className={styles.field}>
+            <label className={styles.label}>Supplier</label>
+            <select
+              className={styles.select2}
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+              required
+            >
+              <option value="">— Select —</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>Ship directly to customer</label>
+            <div
+              style={{
+                background: "var(--color-surface-alt)",
+                border: "1px solid var(--color-border)",
+                borderRadius: "var(--radius-md)",
+                padding: "10px 14px",
+                fontSize: 13,
+              }}
+            >
+              {order.destinationState || order.destinationAddress ? (
+                <>
+                  {order.destinationState && (
+                    <div>
+                      <strong>State:</strong> {order.destinationState}
+                    </div>
+                  )}
+                  {order.destinationAddress && (
+                    <div>
+                      <strong>Address:</strong> {order.destinationAddress}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <span className={styles.muted}>
+                  No destination set on this order. Update the order first.
+                </span>
+              )}
+            </div>
+            <div className={styles.hint}>
+              Goods will ship from the supplier directly to the customer. No branch receipt is required.
+            </div>
+          </div>
+
+          <div style={{ marginTop: 16 }}>
+            <div className={styles.kpiLabel}>Lines to order</div>
+            <table className={styles.table} style={{ fontSize: 13 }}>
+              <thead>
+                <tr>
+                  <th style={{ width: 40 }}></th>
+                  <th>Product</th>
+                  <th className={styles.num}>Ordered</th>
+                  <th className={styles.num}>Qty to order</th>
+                  <th className={styles.num}>Cost / unit</th>
+                  <th className={styles.num}>Line cost</th>
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((l, i) => {
+                  const lineCost =
+                    (Number(l.orderedQty) || 0) * (Number(l.unitCost) || 0);
+                  return (
+                    <tr key={l.orderLineId}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={l.included}
+                          onChange={() => toggleLine(i)}
+                        />
+                      </td>
+                      <td>
+                        <div>{l.productName}</div>
+                        <div className={styles.muted}>
+                          <span className={styles.code}>{l.sku}</span> · {l.baseUnit}
+                        </div>
+                      </td>
+                      <td className={styles.num}>{l.maxQty} {l.baseUnit}</td>
+                      <td className={styles.num}>
+                        <input
+                          className={styles.input}
+                          style={{ width: 90, padding: "4px 8px", height: 32, textAlign: "right" }}
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          max={l.maxQty}
+                          value={l.orderedQty}
+                          disabled={!l.included}
+                          onChange={(e) => updateLine(i, { orderedQty: e.target.value })}
+                        />
+                      </td>
+                      <td className={styles.num}>
+                        <input
+                          className={styles.input}
+                          style={{ width: 110, padding: "4px 8px", height: 32, textAlign: "right" }}
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={l.unitCost}
+                          disabled={!l.included}
+                          onChange={(e) => updateLine(i, { unitCost: e.target.value })}
+                          required={l.included}
+                        />
+                      </td>
+                      <td className={styles.num}>
+                        {l.included ? formatNaira(lineCost) : "—"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          <div className={styles.field} style={{ marginTop: 16 }}>
+            <label className={styles.label}>Notes (optional)</label>
+            <input
+              className={styles.input}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+
+          <div className={styles.formActions}>
+            <div style={{ marginRight: "auto", fontWeight: 600 }}>
+              Total: {formatNaira(totalCost)}
+            </div>
+            <button type="button" className={styles.secondaryBtn} onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.primaryBtn} disabled={loading}>
+              {loading ? "Creating…" : "Create PO"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Delivery modal (record or edit)
+// ─────────────────────────────────────────────────
+function DeliveryModal({
+  order,
+  existing,
+  onClose,
+  onSaved,
+}: {
+  order: Order;
+  existing: Delivery | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const isEdit = !!existing;
+  const [deliveredAt, setDeliveredAt] = useState(
+    existing?.deliveredAt
+      ? new Date(existing.deliveredAt).toISOString().slice(0, 16)
+      : new Date().toISOString().slice(0, 16)
+  );
+  const [deliveredBy, setDeliveredBy] = useState(existing?.deliveredBy ?? "");
+  const [deliveredByPhone, setDeliveredByPhone] = useState(existing?.deliveredByPhone ?? "");
+  const [deliveryCostPaidByUs, setDeliveryCostPaidByUs] = useState(
+    existing ? String(existing.deliveryCostPaidByUs) : ""
+  );
+  const [deliveryBilledToCustomer, setDeliveryBilledToCustomer] = useState(
+    existing ? String(existing.deliveryBilledToCustomer) : ""
+  );
+  const [deliveryPaidBy, setDeliveryPaidBy] = useState<"us" | "customer">(
+    (existing?.deliveryPaidBy as "us" | "customer") ?? "us"
+  );
+  const [proofNotes, setProofNotes] = useState(existing?.proofNotes ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+
+    const cost = Number(deliveryCostPaidByUs);
+    const billed = Number(deliveryBilledToCustomer) || 0;
+    if (!Number.isFinite(cost) || cost < 0) {
+      setError("Cost we paid must be a non-negative number");
+      return;
+    }
+    if (!Number.isFinite(billed) || billed < 0) {
+      setError("Billed amount must be non-negative");
+      return;
+    }
+
+    setSaving(true);
+
+    const url = isEdit
+      ? `/api/orders/${order.id}/delivery/${existing!.id}`
+      : `/api/orders/${order.id}/delivery`;
+    const method = isEdit ? "PATCH" : "POST";
+    const body = {
+      deliveredAt: deliveredAt ? new Date(deliveredAt).toISOString() : null,
+      deliveredBy: deliveredBy || null,
+      deliveredByPhone: deliveredByPhone || null,
+      deliveryCostPaidByUs: cost,
+      deliveryBilledToCustomer: billed,
+      deliveryPaidBy,
+      proofNotes: proofNotes || null,
+    };
+
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const json = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to save");
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={styles.modal}>
+        <h2 className={styles.modalTitle}>
+          {isEdit ? `Edit ${existing!.deliveryNumber}` : "Record delivery"}
+        </h2>
+        {error && <div className={styles.error}>{error}</div>}
+        <form onSubmit={submit}>
+          <div className={styles.grid2}>
+            <div className={styles.field}>
+              <label className={styles.label}>Delivered at</label>
+              <input
+                className={styles.input}
+                type="datetime-local"
+                value={deliveredAt}
+                onChange={(e) => setDeliveredAt(e.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Paid by</label>
+              <select
+                className={styles.select2}
+                value={deliveryPaidBy}
+                onChange={(e) => setDeliveryPaidBy(e.target.value as "us" | "customer")}
+              >
+                <option value="us">Us</option>
+                <option value="customer">Customer</option>
+              </select>
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Driver name</label>
+              <input
+                className={styles.input}
+                value={deliveredBy}
+                onChange={(e) => setDeliveredBy(e.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Driver phone</label>
+              <input
+                className={styles.input}
+                value={deliveredByPhone}
+                onChange={(e) => setDeliveredByPhone(e.target.value)}
+              />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Cost we paid (₦)</label>
+              <input
+                className={styles.input}
+                type="number"
+                step="0.01"
+                min="0"
+                value={deliveryCostPaidByUs}
+                onChange={(e) => setDeliveryCostPaidByUs(e.target.value)}
+                required
+              />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>
+                Billed to customer (₦)
+                {order.deliveryBillingMode === "included" && (
+                  <span className={styles.muted}> — baked into prices, so 0</span>
+                )}
+              </label>
+              <input
+                className={styles.input}
+                type="number"
+                step="0.01"
+                min="0"
+                value={deliveryBilledToCustomer}
+                onChange={(e) => setDeliveryBilledToCustomer(e.target.value)}
+                disabled={order.deliveryBillingMode === "included"}
+              />
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>Proof notes (optional)</label>
+            <textarea
+              className={styles.textarea}
+              value={proofNotes}
+              onChange={(e) => setProofNotes(e.target.value)}
+              placeholder="e.g. Signed by customer's store manager, waybill #12345"
+            />
+          </div>
+
+          <div className={styles.formActions}>
+            <button type="button" className={styles.secondaryBtn} onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.primaryBtn} disabled={saving}>
+              {saving ? "Saving…" : isEdit ? "Save changes" : "Record delivery"}
             </button>
           </div>
         </form>

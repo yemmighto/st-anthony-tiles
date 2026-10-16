@@ -12,6 +12,21 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
     include: {
       customer: { select: { id: true, name: true, phone: true, email: true, address: true } },
       createdByUser: { select: { name: true } },
+      purchaseOrders: {
+        include: {
+          supplier: { select: { id: true, name: true } },
+          destinationLocation: { select: { id: true, name: true } },
+          lines: { select: { id: true, orderedQty: true, unitCost: true } },
+          _count: { select: { goodsReceipts: true } },
+        },
+        orderBy: { createdAt: "asc" },
+      },
+      deliveries: {
+        include: {
+          recordedByUser: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
       lines: {
         include: {
           productVariant: {
@@ -43,9 +58,53 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       canConfirm={ctx.permissions.has("orders.create") && order.status === "draft"}
       canCancel={
         ctx.permissions.has("orders.close") &&
+        ["draft", "confirmed", "ordered"].includes(order.status)
+      }
+      canClose={
+        ctx.permissions.has("orders.close") &&
+        ["delivered", "invoiced"].includes(order.status)
+      }
+      canLinkPurchase={
+        ctx.permissions.has("orders.link_purchase") && order.status !== "cancelled"
+      }
+      canRecordDelivery={
+        ctx.permissions.has("orders.record_delivery") &&
         order.status !== "cancelled" &&
         order.status !== "closed"
       }
+      deliveries={order.deliveries.map((d) => ({
+        id: d.id,
+        deliveryNumber: d.deliveryNumber,
+        status: d.status,
+        deliveredAt: d.deliveredAt?.toISOString() ?? null,
+        deliveredBy: d.deliveredBy,
+        deliveredByPhone: d.deliveredByPhone,
+        destinationState: d.destinationState,
+        destinationAddress: d.destinationAddress,
+        deliveryCostPaidByUs: Number(d.deliveryCostPaidByUs),
+        deliveryBilledToCustomer: Number(d.deliveryBilledToCustomer),
+        deliveryPaidBy: d.deliveryPaidBy,
+        proofNotes: d.proofNotes,
+        recordedBy: d.recordedByUser.name,
+        createdAt: d.createdAt.toISOString(),
+      }))}
+      purchaseOrders={order.purchaseOrders.map((po) => ({
+        id: po.id,
+        orderNumber: po.orderNumber,
+        status: po.status,
+        supplier: po.supplier,
+        destination: po.destinationLocation,
+        shippingAddress: po.shippingAddress,
+        shippingState: po.shippingState,
+        linesCount: po.lines.length,
+        totalCost: po.lines.reduce(
+          (s, l) => s + Number(l.orderedQty) * Number(l.unitCost),
+          0
+        ),
+        receiptsCount: po._count.goodsReceipts,
+        notes: po.notes,
+        createdAt: po.createdAt.toISOString(),
+      }))}
       order={{
         id: order.id,
         orderNumber: order.orderNumber,

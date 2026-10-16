@@ -12,11 +12,11 @@ type PO = {
   orderNumber: string;
   status: string;
   notes: string | null;
-  destinationId: string;
+  destinationId: string | null;
   supplierId: string;
   supplierName: string;
-  destinationName: string;
-  destinationCode: string;
+  destinationName: string | null;
+  destinationCode: string | null;
 };
 
 type Line = {
@@ -94,7 +94,7 @@ export default function PODetailClient({
             </span>
           </h1>
           <p className={styles.subtitle}>
-            {po.supplierName} → {po.destinationName} ({po.destinationCode})
+            {po.supplierName} → {po.destinationName ?? "—"}{po.destinationCode ? ` (${po.destinationCode})` : ""}
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>

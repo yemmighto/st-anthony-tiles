@@ -46,7 +46,11 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
       createdAt: po.createdAt,
       approvedAt: po.approvedAt,
       supplier: { id: po.supplier.id, name: po.supplier.name },
-      destination: { id: po.destinationLocation.id, name: po.destinationLocation.name, code: po.destinationLocation.code },
+      destination: po.destinationLocation
+        ? { id: po.destinationLocation.id, name: po.destinationLocation.name, code: po.destinationLocation.code }
+        : null,
+      shippingAddress: po.shippingAddress,
+      shippingState: po.shippingState,
       createdBy: po.createdByUser.name,
       approvedBy: po.approvedByUser?.name ?? null,
       lines: po.lines.map((l) => {

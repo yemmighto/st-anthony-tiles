@@ -37,11 +37,11 @@ export default async function PurchaseDetailPage({ params }: { params: Promise<{
         orderNumber: po.orderNumber,
         status: po.status,
         notes: po.notes,
-        destinationId: po.destinationLocation.id,
+        destinationId: po.destinationLocation?.id ?? null,
         supplierId: po.supplier.id,
         supplierName: po.supplier.name,
-        destinationName: po.destinationLocation.name,
-        destinationCode: po.destinationLocation.code,
+        destinationName: po.destinationLocation?.name ?? po.shippingState ?? null,
+        destinationCode: po.destinationLocation?.code ?? null,
       }}
       lines={po.lines.map((l) => {
         const receivedQty = l.receiptLines.reduce((s, r) => s + Number(r.acceptedQty), 0);

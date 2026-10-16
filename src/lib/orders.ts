@@ -391,3 +391,36 @@ export async function cancelOrder(
     },
   });
 }
+
+// ─────────────────────────────────────────────────
+// Close order (only from "delivered" or "invoiced")
+// ─────────────────────────────────────────────────
+export async function closeOrder(
+  tx: Prisma.TransactionClient,
+  params: { businessId: string; orderId: string }
+) {
+  const order = await tx.order.findFirst({
+    where: { id: params.orderId, businessId: params.businessId },
+    select: { id: true, status: true, orderNumber: true },
+  });
+  if (!order) throw new OrderError("Order not found", 404);
+  if (order.status === "closed") {
+    throw new OrderError("Order is already closed", 409);
+  }
+  if (order.status === "cancelled") {
+    throw new OrderError("Cannot close a cancelled order", 409);
+  }
+  if (order.status === "draft" || order.status === "confirmed" || order.status === "ordered") {
+    throw new OrderError(
+      `Cannot close order in status "${order.status}". Deliver the order first.`,
+      409
+    );
+  }
+
+  await tx.order.update({
+    where: { id: params.orderId },
+    data: { status: "closed" },
+  });
+
+  return { id: order.id, orderNumber: order.orderNumber };
+}

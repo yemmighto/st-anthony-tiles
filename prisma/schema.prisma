@@ -566,7 +566,9 @@ model PurchaseOrder {
   id                    String    @id @default(uuid())
   businessId            String
   supplierId            String
-  destinationLocationId String
+  destinationLocationId String?
+  shippingAddress       String?
+  shippingState         String?
   orderNumber           String    @unique
   status                String    @default("draft") // draft | approved | partially_received | received | cancelled
   notes                 String?
@@ -580,7 +582,7 @@ model PurchaseOrder {
 
   business            Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier            Supplier            @relation(fields: [supplierId], references: [id])
-  destinationLocation Location            @relation(fields: [destinationLocationId], references: [id])
+  destinationLocation Location?           @relation(fields: [destinationLocationId], references: [id])
   createdByUser       User                @relation("PurchaseOrderCreatedBy", fields: [createdBy], references: [id])
   approvedByUser      User?               @relation("PurchaseOrderApprovedBy", fields: [approvedBy], references: [id])
   lines               PurchaseOrderLine[]
@@ -1256,6 +1258,7 @@ model OrderDelivery {
   status                   String   @default("planned") // planned | in_transit | delivered | returned
   deliveredAt              DateTime?
   deliveredBy              String?  // driver name
+  deliveredByPhone         String?  // driver phone
   destinationState         String?
   destinationAddress       String?
   deliveryCostPaidByUs     Decimal  @default(0) @db.Decimal(14, 2)

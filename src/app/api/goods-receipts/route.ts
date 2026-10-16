@@ -40,6 +40,9 @@ export async function POST(req: NextRequest) {
       return fail(`PO is ${po.status}`, 400);
     }
 
+    if (!po.destinationLocationId) {
+      return fail("This PO has no destination location. Goods receipts only apply to stock purchases, not distributor orders.", 400);
+    }
     if (!ctx.locationIds.includes(po.destinationLocationId)) {
       return fail("No access to destination branch", 403);
     }
