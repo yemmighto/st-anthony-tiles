@@ -26,6 +26,7 @@ model Business {
   salesReversalSeq  Int      @default(0)
   receiptSeq        Int      @default(0)
   poSeq             Int      @default(0)
+  orderSeq          Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -42,6 +43,7 @@ model Business {
   goodsReceipts       GoodsReceipt[]
   supplierPayments    SupplierPayment[]
   auditLogs           AuditLog[]
+  orders              Order[]
   customerOpeningBalances CustomerOpeningBalance[]
   supplierOpeningBalances SupplierOpeningBalance[]
   transferSeq         Int                  @default(0)
@@ -125,6 +127,8 @@ model User {
   expensesApproved         Expense[]            @relation("ExpenseApprovedBy")
   customerOpeningBalancesCreated CustomerOpeningBalance[] @relation("CustomerOpeningBalanceCreatedBy")
   supplierOpeningBalancesCreated SupplierOpeningBalance[] @relation("SupplierOpeningBalanceCreatedBy")
+  ordersCreated          Order[]  @relation("OrderCreatedBy")
+  orderDeliveriesRecorded OrderDelivery[] @relation("OrderDeliveryRecordedBy")
   shiftsAsCashier          CashierShift[]       @relation("ShiftCashier")
   shiftsReviewed           CashierShift[]       @relation("ShiftReviewedBy")
   returnsCreated           Return[]             @relation("ReturnCreatedBy")
@@ -276,6 +280,7 @@ model ProductVariant {
   saleLines           SaleLine[]
   purchaseOrderLines  PurchaseOrderLine[]
   receiptLines        GoodsReceiptLine[]
+  orderLines          OrderLine[]
   transferLines       StockTransferLine[]
   returnLines         ReturnLine[]
   stockCountLines     StockCountLine[]
@@ -321,6 +326,7 @@ model Customer {
   returns     Return[]
   creditNotes CustomerCreditNote[]
   openingBalances CustomerOpeningBalance[]
+  orders      Order[]
 
   @@index([businessId, name])
   @@map("customers")
@@ -347,6 +353,8 @@ model Sale {
   notes         String?
   createdAt     DateTime @default(now())
   finalizedAt   DateTime @default(now())
+  orderId       String?
+
 
   business           Business                    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   location           Location                    @relation(fields: [locationId], references: [id])
@@ -359,6 +367,7 @@ model Sale {
   reversal           SalesReversal?
 
   @@index([businessId, createdAt])
+  order         Order?   @relation(fields: [orderId], references: [id])
   @@index([locationId, createdAt])
   @@index([customerId])
   @@map("sales")
@@ -495,6 +504,8 @@ model CustomerPayment {
   notes      String?
   receivedBy String
   createdAt  DateTime @default(now())
+  orderId    String?
+
 
   customer       Customer                    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   receivedByUser User                        @relation("CustomerPaymentReceivedBy", fields: [receivedBy], references: [id])
@@ -502,6 +513,7 @@ model CustomerPayment {
 
   @@index([businessId, createdAt])
   @@index([customerId, createdAt])
+  order      Order?                      @relation(fields: [orderId], references: [id])
   @@map("customer_payments")
 }
 
@@ -563,6 +575,8 @@ model PurchaseOrder {
   approvedAt            DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+  orderId       String?
+
 
   business            Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier            Supplier            @relation(fields: [supplierId], references: [id])
@@ -571,6 +585,8 @@ model PurchaseOrder {
   approvedByUser      User?               @relation("PurchaseOrderApprovedBy", fields: [approvedBy], references: [id])
   lines               PurchaseOrderLine[]
   goodsReceipts       GoodsReceipt[]
+  order             Order?                @relation(fields: [orderId], references: [id])
+  orderPurchaseLinks OrderPurchaseLink[]
 
   @@index([businessId, status])
   @@index([supplierId])
@@ -588,6 +604,7 @@ model PurchaseOrderLine {
   purchaseOrder  PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
   productVariant ProductVariant     @relation(fields: [productVariantId], references: [id])
   receiptLines   GoodsReceiptLine[]
+  orderPurchaseLinks OrderPurchaseLink[]
 
   @@index([purchaseOrderId])
   @@map("purchase_order_lines")
@@ -657,6 +674,8 @@ model SupplierPayment {
   notes      String?
   paidBy     String
   createdAt  DateTime @default(now())
+  orderId    String?
+
 
   business    Business                    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier    Supplier                    @relation(fields: [supplierId], references: [id], onDelete: Cascade)
@@ -665,6 +684,7 @@ model SupplierPayment {
 
   @@index([businessId, createdAt])
   @@index([supplierId, createdAt])
+  order      Order?                      @relation(fields: [orderId], references: [id])
   @@map("supplier_payments")
 }
 
@@ -803,6 +823,9 @@ model Expense {
   approvalNotes    String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
+  orderId       String?
+  order         Order?   @relation(fields: [orderId], references: [id])
+
 
   business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
   location       Location?       @relation(fields: [locationId], references: [id])
@@ -1136,4 +1159,115 @@ model SupplierOpeningBalance {
   @@index([businessId, supplierId])
   @@index([supplierId])
   @@map("supplier_opening_balances")
+}
+
+
+// ─────────────────────────────────────────────────
+// Distributor / Wholesale Orders
+// ─────────────────────────────────────────────────
+
+model Order {
+  id                    String    @id @default(uuid())
+  businessId            String
+  customerId            String
+  orderNumber           String    @unique
+  status                String    @default("draft") // draft | confirmed | ordered | delivered | invoiced | closed | cancelled
+  orderDate             DateTime  @default(now())
+  expectedDeliveryDate  DateTime?
+  deliveredAt           DateTime?
+  destinationState      String?
+  destinationAddress    String?
+  deliveryBillingMode   String    @default("separate") // separate | included
+  sellingSubtotal       Decimal   @default(0) @db.Decimal(14, 2)
+  deliveryBilledToCustomer Decimal @default(0) @db.Decimal(14, 2)
+  invoiceTotal          Decimal   @default(0) @db.Decimal(14, 2)
+  supplierCostTotal     Decimal   @default(0) @db.Decimal(14, 2)
+  deliveryCostPaidByUs  Decimal   @default(0) @db.Decimal(14, 2)
+  otherExpensesTotal    Decimal   @default(0) @db.Decimal(14, 2)
+  grossProfit           Decimal   @default(0) @db.Decimal(14, 2)
+  cashIn                Decimal   @default(0) @db.Decimal(14, 2)
+  cashOut               Decimal   @default(0) @db.Decimal(14, 2)
+  notes                 String?
+  createdBy             String
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  business          Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer          Customer              @relation(fields: [customerId], references: [id])
+  createdByUser     User                  @relation("OrderCreatedBy", fields: [createdBy], references: [id])
+  lines             OrderLine[]
+  purchaseLinks     OrderPurchaseLink[]
+  deliveries        OrderDelivery[]
+  customerPayments  CustomerPayment[]
+  supplierPayments  SupplierPayment[]
+  expenses          Expense[]
+  purchaseOrders    PurchaseOrder[]
+  sales             Sale[]
+
+  @@index([businessId, createdAt])
+  @@index([customerId])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderLine {
+  id                String  @id @default(uuid())
+  orderId           String
+  productVariantId  String
+  quantity          Decimal @db.Decimal(14, 3)
+  sellingUnitPrice  Decimal @db.Decimal(14, 2)
+  lineTotal         Decimal @db.Decimal(14, 2)
+  costUnitPrice     Decimal? @db.Decimal(14, 2) // snapshot from linked PO
+  notes             String?
+
+  order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productVariant  ProductVariant   @relation(fields: [productVariantId], references: [id])
+  purchaseLinks   OrderPurchaseLink[]
+
+  @@index([orderId])
+  @@map("order_lines")
+}
+
+model OrderPurchaseLink {
+  id                    String  @id @default(uuid())
+  orderId               String
+  orderLineId           String
+  purchaseOrderId       String
+  purchaseOrderLineId   String
+  quantityLinked        Decimal @db.Decimal(14, 3)
+  costPerUnit           Decimal @db.Decimal(14, 2)
+  createdAt             DateTime @default(now())
+
+  order              Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderLine          OrderLine          @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  purchaseOrder      PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
+  purchaseOrderLine  PurchaseOrderLine  @relation(fields: [purchaseOrderLineId], references: [id])
+
+  @@index([orderId])
+  @@index([orderLineId])
+  @@index([purchaseOrderId])
+  @@map("order_purchase_links")
+}
+
+model OrderDelivery {
+  id                       String   @id @default(uuid())
+  orderId                  String
+  deliveryNumber           String   @unique
+  status                   String   @default("planned") // planned | in_transit | delivered | returned
+  deliveredAt              DateTime?
+  deliveredBy              String?  // driver name
+  destinationState         String?
+  destinationAddress       String?
+  deliveryCostPaidByUs     Decimal  @default(0) @db.Decimal(14, 2)
+  deliveryBilledToCustomer Decimal  @default(0) @db.Decimal(14, 2)
+  deliveryPaidBy           String   @default("us") // us | customer
+  proofNotes               String?
+  recordedBy               String
+  createdAt                DateTime @default(now())
+
+  order           Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  recordedByUser  User  @relation("OrderDeliveryRecordedBy", fields: [recordedBy], references: [id])
+
+  @@index([orderId])
+  @@map("order_deliveries")
 }

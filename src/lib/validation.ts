@@ -64,3 +64,41 @@ export const productUpdateSchema = z.object({
   brandId: z.string().uuid().nullable().optional(),
   status: z.enum(["active", "discontinued"]).optional(),
 });
+
+// ─────────────────────────────────────────────────
+// Distributor / Wholesale Orders
+// ─────────────────────────────────────────────────
+
+export const createOrderSchema = z.object({
+  customerId: z.string().uuid(),
+  expectedDeliveryDate: z.string().optional().nullable(),
+  destinationState: z.string().optional().nullable(),
+  destinationAddress: z.string().optional().nullable(),
+  deliveryBillingMode: z.enum(["separate", "included"]).default("separate"),
+  notes: z.string().optional().nullable(),
+});
+
+export const updateOrderSchema = z.object({
+  expectedDeliveryDate: z.string().optional().nullable(),
+  destinationState: z.string().optional().nullable(),
+  destinationAddress: z.string().optional().nullable(),
+  deliveryBillingMode: z.enum(["separate", "included"]).optional(),
+  notes: z.string().optional().nullable(),
+});
+
+export const addOrderLineSchema = z.object({
+  productVariantId: z.string().uuid(),
+  quantity: z.coerce.number().positive("Quantity must be greater than zero"),
+  sellingUnitPrice: z.coerce.number().nonnegative("Price must be non-negative"),
+  notes: z.string().optional().nullable(),
+});
+
+export const updateOrderLineSchema = z.object({
+  quantity: z.coerce.number().positive().optional(),
+  sellingUnitPrice: z.coerce.number().nonnegative().optional(),
+  notes: z.string().optional().nullable(),
+});
+
+export const cancelOrderSchema = z.object({
+  reason: z.string().min(3, "Reason is required (min 3 characters)"),
+});

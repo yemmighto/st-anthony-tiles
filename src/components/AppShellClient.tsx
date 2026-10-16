@@ -79,6 +79,12 @@ const NAV: NavGroup[] = [
     ],
   },
   {
+    label: "Wholesale",
+    items: [
+      { href: "/orders", label: "Orders", icon: Truck },
+    ],
+  },
+  {
     label: "Purchasing",
     items: [
       { href: "/suppliers", label: "Suppliers", icon: Building2 },
