@@ -32,8 +32,10 @@ export async function createCustomerOpeningBalance(
 ) {
   const { businessId, customerId, amount, asOfDate, notes, userId } = params;
 
-  if (!Number.isFinite(amount) || amount === 0) {
-    throw new OpeningBalanceError("Amount must be a non-zero number");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new OpeningBalanceError(
+      "Opening balance must be a positive number. If the customer has overpaid, use the Record Payment flow instead (it credits their account automatically)."
+    );
   }
 
   const customer = await tx.customer.findFirst({
@@ -103,8 +105,10 @@ export async function createSupplierOpeningBalance(
 ) {
   const { businessId, supplierId, amount, asOfDate, notes, userId } = params;
 
-  if (!Number.isFinite(amount) || amount === 0) {
-    throw new OpeningBalanceError("Amount must be a non-zero number");
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new OpeningBalanceError(
+      "Opening balance must be a positive number. If you have overpaid the supplier, use the Pay Supplier flow instead (it credits their account automatically)."
+    );
   }
 
   const supplier = await tx.supplier.findFirst({

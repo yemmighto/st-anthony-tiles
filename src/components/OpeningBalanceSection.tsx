@@ -216,8 +216,8 @@ function AddModal({
             />
             <div className={styles.hint}>
               {kind === "customer"
-                ? "Positive = customer owes you. Negative = they overpaid (credit balance)."
-                : "Positive = you owe the supplier. Negative = you overpaid (credit balance)."}
+                ? "Enter the amount this customer owes you from before you started using the system. If they've overpaid you, use Record Payment instead."
+                : "Enter the amount you owe this supplier from before you started using the system. If you've overpaid them, use Pay Supplier instead."}
             </div>
           </div>
 

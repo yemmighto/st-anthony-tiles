@@ -42,10 +42,15 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
   if (!customer) notFound();
 
   const salesDebt = customer.sales.reduce((s, x) => s + Number(x.balanceDue), 0);
-  const openingDebt = customer.openingBalances.reduce((s, x) => {
-    const allocated = x.paymentAllocations.reduce((a, p) => a + Number(p.amountAllocated), 0);
-    return s + Number(x.amount) - allocated;
-  }, 0);
+  const openingDebt = customer.openingBalances
+    .filter((x) => Number(x.amount) > 0)
+    .reduce((s, x) => {
+      const allocated = x.paymentAllocations.reduce(
+        (a, p) => a + Number(p.amountAllocated),
+        0
+      );
+      return s + Math.max(0, Number(x.amount) - allocated);
+    }, 0);
   const creditsSum = customer.creditNotes.reduce((s, x) => s + Number(x.remaining), 0);
   const unallocated = Number(customer.unallocatedCredit ?? 0);
   const debt = Math.round((openingDebt + salesDebt - creditsSum - unallocated) * 100) / 100;
@@ -105,6 +110,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         address: customer.address,
         creditLimit: customer.creditLimit ? Number(customer.creditLimit) : null,
         currentDebt: debt,
+        unallocatedCredit: Number(customer.unallocatedCredit ?? 0),
       }}
       sales={customer.sales.map((s) => ({
         id: s.id,

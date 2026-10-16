@@ -46,6 +46,28 @@ const REPORTS = [
     description: "Approved expenses grouped by category and branch.",
     permission: "reports.view",
   },
+  // ── Wholesale (distributor) reports ──
+  {
+    href: "/reports/orders",
+    title: "Wholesale order profit",
+    description:
+      "Profitability per order — revenue, supplier cost, delivery, gross margin and net cash.",
+    permission: "orders.view",
+  },
+  {
+    href: "/reports/cash-position",
+    title: "Cash position",
+    description:
+      "Orders draining cash (paid out more than collected) vs. orders paid in advance.",
+    permission: "orders.view",
+  },
+  {
+    href: "/reports/customers",
+    title: "Customer performance",
+    description:
+      "Ranking by profit, revenue, margin and outstanding receivables — with aging.",
+    permission: "orders.view",
+  },
 ];
 
 export default async function ReportsHubPage() {

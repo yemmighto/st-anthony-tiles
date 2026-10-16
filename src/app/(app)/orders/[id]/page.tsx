@@ -27,6 +27,19 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         },
         orderBy: { createdAt: "desc" },
       },
+      customerPayments: {
+        include: {
+          receivedByUser: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
+      supplierPayments: {
+        include: {
+          paidByUser: { select: { name: true } },
+          supplier: { select: { id: true, name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      },
       lines: {
         include: {
           productVariant: {
@@ -87,6 +100,34 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         proofNotes: d.proofNotes,
         recordedBy: d.recordedByUser.name,
         createdAt: d.createdAt.toISOString(),
+      }))}
+      canReceivePayment={
+        ctx.permissions.has("payment.receive") &&
+        order.status !== "cancelled"
+      }
+      canPaySupplier={
+        ctx.permissions.has("purchase.approve") &&
+        order.status !== "cancelled"
+      }
+      customerPayments={order.customerPayments.map((p) => ({
+        id: p.id,
+        amount: Number(p.amount),
+        method: p.method,
+        reference: p.reference,
+        notes: p.notes,
+        receivedBy: p.receivedByUser.name,
+        createdAt: p.createdAt.toISOString(),
+      }))}
+      supplierPayments={order.supplierPayments.map((p) => ({
+        id: p.id,
+        amount: Number(p.amount),
+        method: p.method,
+        reference: p.reference,
+        notes: p.notes,
+        paidBy: p.paidByUser.name,
+        supplierName: p.supplier.name,
+        supplierId: p.supplier.id,
+        createdAt: p.createdAt.toISOString(),
       }))}
       purchaseOrders={order.purchaseOrders.map((po) => ({
         id: po.id,

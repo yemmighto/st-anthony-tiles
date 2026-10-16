@@ -124,3 +124,8 @@
   max-height: 90vh; overflow-y: auto;
 }
 .modalTitle { font-size: 18px; font-weight: 600; margin: 0 0 var(--space-5) 0; }
+
+/* Positive credit balance */
+.creditGreen {
+  color: var(--color-success-fg);
+}

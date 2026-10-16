@@ -9,7 +9,9 @@ type PO = {
   orderNumber: string;
   status: string;
   supplier: { id: string; name: string };
-  destination: { id: string; name: string };
+  destination: { id: string; name: string } | null;
+  shippingState: string | null;
+  shippingAddress: string | null;
   linesCount: number;
   receiptsCount: number;
   createdAt: string;
@@ -89,7 +91,11 @@ export default function PurchasesClient({ canCreate }: { canCreate: boolean }) {
               <tr key={po.id}>
                 <td><Link href={`/purchases/${po.id}`} className={styles.link}>{po.orderNumber}</Link></td>
                 <td>{po.supplier.name}</td>
-                <td>{po.destination.name}</td>
+                <td>
+                  {po.destination
+                    ? po.destination.name
+                    : [po.shippingState, po.shippingAddress].filter(Boolean).join(" · ") || "—"}
+                </td>
                 <td>{po.linesCount}</td>
                 <td>{po.receiptsCount}</td>
                 <td>

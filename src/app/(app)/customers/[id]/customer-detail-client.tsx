@@ -15,6 +15,7 @@ type Customer = {
   address: string | null;
   creditLimit: number | null;
   currentDebt: number;
+  unallocatedCredit: number;
 };
 
 type StatementEntry = {
@@ -42,6 +43,7 @@ export default function CustomerDetailClient({
 }) {
   const router = useRouter();
   const [payOpen, setPayOpen] = useState(false);
+  const [applyCreditOpen, setApplyCreditOpen] = useState(false);
 
   const remaining =
     customer.creditLimit != null ? Math.max(0, customer.creditLimit - customer.currentDebt) : null;
@@ -67,8 +69,34 @@ export default function CustomerDetailClient({
         <div className={styles.kpis}>
           <div className={styles.kpi}>
             <div className={styles.kpiLabel}>Current debt</div>
-            <div className={`${styles.kpiValue} ${customer.currentDebt > 0.001 ? styles.debtRed : ""}`}>
-              {formatNaira(customer.currentDebt)}
+            <div
+              className={`${styles.kpiValue} ${
+                customer.currentDebt > 0.001
+                  ? styles.debtRed
+                  : customer.currentDebt < -0.001
+                  ? styles.creditGreen
+                  : ""
+              }`}
+            >
+              {formatNaira(Math.abs(customer.currentDebt))}
+            </div>
+            <div
+              style={{
+                fontSize: 11,
+                marginTop: 4,
+                color:
+                  customer.currentDebt > 0.001
+                    ? "var(--color-danger-fg)"
+                    : customer.currentDebt < -0.001
+                    ? "var(--color-success-fg)"
+                    : "var(--color-text-muted)",
+              }}
+            >
+              {customer.currentDebt > 0.001
+                ? "Customer owes us"
+                : customer.currentDebt < -0.001
+                ? "We owe the customer"
+                : "Settled"}
             </div>
           </div>
           <div className={styles.kpi}>
@@ -81,6 +109,22 @@ export default function CustomerDetailClient({
             <div className={styles.kpi}>
               <div className={styles.kpiLabel}>Available credit</div>
               <div className={styles.kpiValue}>{formatNaira(remaining)}</div>
+            </div>
+          )}
+          {customer.unallocatedCredit > 0.001 && (
+            <div className={styles.kpi}>
+              <div className={styles.kpiLabel}>Unallocated credit</div>
+              <div className={`${styles.kpiValue} ${styles.creditGreen}`}>
+                {formatNaira(customer.unallocatedCredit)}
+              </div>
+              {canReceivePayment && customer.currentDebt > 0.001 && (
+                <button
+                  className={styles.applyCreditBtn}
+                  onClick={() => setApplyCreditOpen(true)}
+                >
+                  Apply to outstanding debt
+                </button>
+              )}
             </div>
           )}
           <div className={styles.kpi}>
@@ -146,6 +190,17 @@ export default function CustomerDetailClient({
         entityId={customer.id}
         canManage={canManageOpeningBalance}
       />
+
+      {applyCreditOpen && (
+        <ApplyCreditModal
+          customer={customer}
+          onClose={() => setApplyCreditOpen(false)}
+          onSaved={() => {
+            setApplyCreditOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
 
       {payOpen && (
         <RecordPaymentModal
@@ -244,6 +299,132 @@ function RecordPaymentModal({
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Apply credit modal
+// ─────────────────────────────────────────────────
+function ApplyCreditModal({
+  customer,
+  onClose,
+  onSaved,
+}: {
+  customer: Customer;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<null | {
+    totalApplied: number;
+    remainingCredit: number;
+    appliedTo: { kind: string; label: string; amount: number }[];
+  }>(null);
+
+  const preview = Math.min(customer.unallocatedCredit, customer.currentDebt);
+
+  async function submit() {
+    setError(null);
+    setSaving(true);
+    const res = await fetch(`/api/customers/${customer.id}/apply-credit`, {
+      method: "POST",
+    });
+    const json = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to apply credit");
+      return;
+    }
+    setResult(json.data);
+  }
+
+  if (result) {
+    return (
+      <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onSaved()}>
+        <div className={styles.modal}>
+          <h2 className={styles.modalTitle}>Credit applied</h2>
+          <p className={styles.muted} style={{ marginBottom: 16 }}>
+            Applied {formatNaira(result.totalApplied)} of credit against outstanding debts.
+          </p>
+          <table className={styles.table} style={{ fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th>Applied to</th>
+                <th className={styles.num}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.appliedTo.map((a, i) => (
+                <tr key={i}>
+                  <td>
+                    <span style={{ textTransform: "capitalize", marginRight: 8, fontSize: 11, color: "var(--color-text-muted)" }}>
+                      [{a.kind.replace("_", " ")}]
+                    </span>
+                    {a.label}
+                  </td>
+                  <td className={styles.num}>{formatNaira(a.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {result.remainingCredit > 0.001 && (
+            <p className={styles.muted} style={{ marginTop: 12 }}>
+              Remaining credit: <strong>{formatNaira(result.remainingCredit)}</strong>
+            </p>
+          )}
+          <div className={styles.actions} style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
+            <button className={styles.primaryBtn} onClick={onSaved}>
+              Done
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={styles.modal}>
+        <h2 className={styles.modalTitle}>Apply credit to debts</h2>
+        <p className={styles.muted} style={{ marginBottom: 16 }}>
+          This will apply <strong>{formatNaira(preview)}</strong> of the customer&apos;s
+          unallocated credit against their outstanding debts — starting with opening
+          balances, then unpaid invoices, then unpaid orders.
+        </p>
+        <div className={styles.notice}>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0" }}>
+            <span>Unallocated credit available</span>
+            <strong>{formatNaira(customer.unallocatedCredit)}</strong>
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", padding: "4px 0" }}>
+            <span>Current outstanding debt</span>
+            <strong>{formatNaira(customer.currentDebt)}</strong>
+          </div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              padding: "8px 0 0 0",
+              marginTop: 8,
+              borderTop: "1px solid var(--color-border)",
+            }}
+          >
+            <span>Will apply</span>
+            <strong>{formatNaira(preview)}</strong>
+          </div>
+        </div>
+        {error && <div className={styles.error} style={{ marginTop: 12 }}>{error}</div>}
+        <div className={styles.actions} style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 20 }}>
+          <button className={styles.secondaryBtn} onClick={onClose} disabled={saving}>
+            Cancel
+          </button>
+          <button className={styles.primaryBtn} onClick={submit} disabled={saving}>
+            {saving ? "Applying…" : "Apply credit"}
+          </button>
+        </div>
       </div>
     </div>
   );

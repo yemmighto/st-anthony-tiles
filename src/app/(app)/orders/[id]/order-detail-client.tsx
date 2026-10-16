@@ -69,6 +69,28 @@ type Delivery = {
   createdAt: string;
 };
 
+type CustomerPaymentRow = {
+  id: string;
+  amount: number;
+  method: string;
+  reference: string | null;
+  notes: string | null;
+  receivedBy: string;
+  createdAt: string;
+};
+
+type SupplierPaymentRow = {
+  id: string;
+  amount: number;
+  method: string;
+  reference: string | null;
+  notes: string | null;
+  paidBy: string;
+  supplierName: string;
+  supplierId: string;
+  createdAt: string;
+};
+
 type LinkedPO = {
   id: string;
   orderNumber: string;
@@ -104,6 +126,10 @@ export default function OrderDetailClient({
   purchaseOrders,
   canRecordDelivery,
   deliveries,
+  canReceivePayment,
+  canPaySupplier,
+  customerPayments,
+  supplierPayments,
 }: {
   order: Order;
   canEdit: boolean;
@@ -114,6 +140,10 @@ export default function OrderDetailClient({
   purchaseOrders: LinkedPO[];
   canRecordDelivery: boolean;
   deliveries: Delivery[];
+  canReceivePayment: boolean;
+  canPaySupplier: boolean;
+  customerPayments: CustomerPaymentRow[];
+  supplierPayments: SupplierPaymentRow[];
 }) {
   const router = useRouter();
   const [addLineOpen, setAddLineOpen] = useState(false);
@@ -121,6 +151,8 @@ export default function OrderDetailClient({
   const [cancelOpen, setCancelOpen] = useState(false);
   const [createPOOpen, setCreatePOOpen] = useState(false);
   const [deliveryOpen, setDeliveryOpen] = useState(false);
+  const [custPayOpen, setCustPayOpen] = useState(false);
+  const [suppPayOpen, setSuppPayOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -253,6 +285,23 @@ export default function OrderDetailClient({
             <div className={styles.kpiLabel}>Net cash</div>
             <div className={`${styles.kpiValue} ${netCash < 0 ? styles.debtRed : styles.profitGreen}`}>
               {formatNaira(netCash)}
+            </div>
+          </div>
+          <div className={styles.kpi}>
+            <div className={styles.kpiLabel}>Balance due from customer</div>
+            <div className={`${styles.kpiValue} ${order.invoiceTotal - order.cashIn > 0.001 ? styles.debtRed : styles.profitGreen}`}>
+              {formatNaira(Math.max(0, order.invoiceTotal - order.cashIn))}
+            </div>
+          </div>
+          <div className={styles.kpi}>
+            <div className={styles.kpiLabel}>Still owed to suppliers</div>
+            <div className={`${styles.kpiValue} ${order.supplierCostTotal - supplierPayments.reduce((s, p) => s + p.amount, 0) > 0.001 ? styles.debtRed : styles.profitGreen}`}>
+              {formatNaira(
+                Math.max(
+                  0,
+                  order.supplierCostTotal - supplierPayments.reduce((s, p) => s + p.amount, 0)
+                )
+              )}
             </div>
           </div>
         </div>
@@ -455,6 +504,106 @@ export default function OrderDetailClient({
         )}
       </div>
 
+      {/* Customer payments */}
+      <div className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>
+            Payments received ({customerPayments.length})
+          </h2>
+          {canReceivePayment && (
+            <button className={styles.secondaryBtn} onClick={() => setCustPayOpen(true)}>
+              + Record payment received
+            </button>
+          )}
+        </div>
+        {customerPayments.length === 0 ? (
+          <div className={styles.muted}>
+            No customer payments recorded yet.
+            {canReceivePayment && " Click + Record payment received to add one."}
+          </div>
+        ) : (
+          <table className={styles.table} style={{ border: "none", borderRadius: 0 }}>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Method</th>
+                <th>Reference</th>
+                <th>Notes</th>
+                <th>Received by</th>
+                <th className={styles.num}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {customerPayments.map((p) => (
+                <tr key={p.id}>
+                  <td className={styles.muted}>
+                    {new Date(p.createdAt).toLocaleString("en-NG", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </td>
+                  <td>{p.method}</td>
+                  <td className={styles.muted}>{p.reference || "—"}</td>
+                  <td className={styles.muted}>{p.notes || "—"}</td>
+                  <td className={styles.muted}>{p.receivedBy}</td>
+                  <td className={styles.num}>{formatNaira(p.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Supplier payments */}
+      <div className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>
+            Payments to suppliers ({supplierPayments.length})
+          </h2>
+          {canPaySupplier && (
+            <button className={styles.secondaryBtn} onClick={() => setSuppPayOpen(true)}>
+              + Pay supplier
+            </button>
+          )}
+        </div>
+        {supplierPayments.length === 0 ? (
+          <div className={styles.muted}>
+            No supplier payments recorded yet.
+            {canPaySupplier && " Click + Pay supplier to add one."}
+          </div>
+        ) : (
+          <table className={styles.table} style={{ border: "none", borderRadius: 0 }}>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Supplier</th>
+                <th>Method</th>
+                <th>Reference</th>
+                <th>Paid by</th>
+                <th className={styles.num}>Amount</th>
+              </tr>
+            </thead>
+            <tbody>
+              {supplierPayments.map((p) => (
+                <tr key={p.id}>
+                  <td className={styles.muted}>
+                    {new Date(p.createdAt).toLocaleString("en-NG", {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </td>
+                  <td>{p.supplierName}</td>
+                  <td>{p.method}</td>
+                  <td className={styles.muted}>{p.reference || "—"}</td>
+                  <td className={styles.muted}>{p.paidBy}</td>
+                  <td className={styles.num}>{formatNaira(p.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
       {/* Delivery */}
       <div className={styles.card}>
         <div className={styles.cardHeader}>
@@ -583,6 +732,34 @@ export default function OrderDetailClient({
           onClose={() => setDeliveryOpen(false)}
           onSaved={() => {
             setDeliveryOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {custPayOpen && (
+        <CustomerPaymentModal
+          order={order}
+          outstanding={Math.max(0, order.invoiceTotal - order.cashIn)}
+          onClose={() => setCustPayOpen(false)}
+          onSaved={() => {
+            setCustPayOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {suppPayOpen && (
+        <SupplierPaymentModal
+          order={order}
+          purchaseOrders={purchaseOrders}
+          outstandingSupplierCost={Math.max(
+            0,
+            order.supplierCostTotal - supplierPayments.reduce((s, p) => s + p.amount, 0)
+          )}
+          onClose={() => setSuppPayOpen(false)}
+          onSaved={() => {
+            setSuppPayOpen(false);
             router.refresh();
           }}
         />
@@ -1300,6 +1477,279 @@ function DeliveryModal({
             </button>
             <button type="submit" className={styles.primaryBtn} disabled={saving}>
               {saving ? "Saving…" : isEdit ? "Save changes" : "Record delivery"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Customer payment modal
+// ─────────────────────────────────────────────────
+function CustomerPaymentModal({
+  order,
+  outstanding,
+  onClose,
+  onSaved,
+}: {
+  order: Order;
+  outstanding: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [amount, setAmount] = useState(String(outstanding.toFixed(2)));
+  const [method, setMethod] = useState<"cash" | "transfer" | "pos">("transfer");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setError("Amount must be greater than zero");
+      return;
+    }
+    setSaving(true);
+    const res = await fetch(`/api/orders/${order.id}/customer-payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idempotencyKey: crypto.randomUUID(),
+        amount: amt,
+        method,
+        reference: reference || null,
+        notes: notes || null,
+      }),
+    });
+    const json = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to record payment");
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={styles.modal}>
+        <h2 className={styles.modalTitle}>Record payment received</h2>
+        <p className={styles.muted} style={{ marginBottom: 16 }}>
+          Order <strong>{order.orderNumber}</strong> · Outstanding {formatNaira(outstanding)}
+        </p>
+        {error && <div className={styles.error}>{error}</div>}
+        <form onSubmit={submit}>
+          <div className={styles.grid2}>
+            <div className={styles.field}>
+              <label className={styles.label}>Amount (₦)</label>
+              <input
+                className={styles.input}
+                type="number"
+                step="0.01"
+                min="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Method</label>
+              <select
+                className={styles.select2}
+                value={method}
+                onChange={(e) =>
+                  setMethod(e.target.value as "cash" | "transfer" | "pos")
+                }
+              >
+                <option value="cash">Cash</option>
+                <option value="transfer">Bank transfer</option>
+                <option value="pos">POS</option>
+              </select>
+            </div>
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label}>Reference (optional)</label>
+            <input
+              className={styles.input}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              placeholder="e.g. Transfer ref"
+            />
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label}>Notes (optional)</label>
+            <input
+              className={styles.input}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+          <div className={styles.formActions}>
+            <button type="button" className={styles.secondaryBtn} onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className={styles.primaryBtn} disabled={saving}>
+              {saving ? "Recording…" : "Record payment"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Supplier payment modal
+// ─────────────────────────────────────────────────
+function SupplierPaymentModal({
+  order,
+  purchaseOrders,
+  outstandingSupplierCost,
+  onClose,
+  onSaved,
+}: {
+  order: Order;
+  purchaseOrders: LinkedPO[];
+  outstandingSupplierCost: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  // Extract unique suppliers from linked POs
+  const uniqueSuppliers = Array.from(
+    new Map(purchaseOrders.map((po) => [po.supplier.id, po.supplier])).values()
+  );
+
+  const [supplierId, setSupplierId] = useState(
+    uniqueSuppliers.length === 1 ? uniqueSuppliers[0].id : ""
+  );
+  const [amount, setAmount] = useState(String(outstandingSupplierCost.toFixed(2)));
+  const [method, setMethod] = useState<"cash" | "transfer" | "pos" | "cheque">("transfer");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!supplierId) {
+      setError("Select a supplier");
+      return;
+    }
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      setError("Amount must be greater than zero");
+      return;
+    }
+    setSaving(true);
+    const res = await fetch(`/api/orders/${order.id}/supplier-payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idempotencyKey: crypto.randomUUID(),
+        supplierId,
+        amount: amt,
+        method,
+        reference: reference || null,
+        notes: notes || null,
+      }),
+    });
+    const json = await res.json();
+    setSaving(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to record payment");
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={styles.modal}>
+        <h2 className={styles.modalTitle}>Pay supplier</h2>
+        <p className={styles.muted} style={{ marginBottom: 16 }}>
+          Order <strong>{order.orderNumber}</strong> · Still owed {formatNaira(outstandingSupplierCost)}
+        </p>
+        {error && <div className={styles.error}>{error}</div>}
+        <form onSubmit={submit}>
+          <div className={styles.field}>
+            <label className={styles.label}>Supplier</label>
+            {uniqueSuppliers.length === 0 ? (
+              <div className={styles.muted}>No linked suppliers. Create a PO first.</div>
+            ) : (
+              <select
+                className={styles.select2}
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+                required
+              >
+                <option value="">— Select —</option>
+                {uniqueSuppliers.map((s) => (
+                  <option key={s.id} value={s.id}>{s.name}</option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className={styles.grid2}>
+            <div className={styles.field}>
+              <label className={styles.label}>Amount (₦)</label>
+              <input
+                className={styles.input}
+                type="number"
+                step="0.01"
+                min="0"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                required
+              />
+            </div>
+            <div className={styles.field}>
+              <label className={styles.label}>Method</label>
+              <select
+                className={styles.select2}
+                value={method}
+                onChange={(e) =>
+                  setMethod(e.target.value as "cash" | "transfer" | "pos" | "cheque")
+                }
+              >
+                <option value="cash">Cash</option>
+                <option value="transfer">Bank transfer</option>
+                <option value="pos">POS</option>
+                <option value="cheque">Cheque</option>
+              </select>
+            </div>
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label}>Reference (optional)</label>
+            <input
+              className={styles.input}
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+            />
+          </div>
+          <div className={styles.field}>
+            <label className={styles.label}>Notes (optional)</label>
+            <input
+              className={styles.input}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
+          </div>
+          <div className={styles.formActions}>
+            <button type="button" className={styles.secondaryBtn} onClick={onClose}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.primaryBtn}
+              disabled={saving || uniqueSuppliers.length === 0}
+            >
+              {saving ? "Recording…" : "Record payment"}
             </button>
           </div>
         </form>

@@ -52,7 +52,11 @@ export async function GET(req: NextRequest) {
         orderNumber: po.orderNumber,
         status: po.status,
         supplier: po.supplier,
-        destination: po.destinationLocation,
+        destination: po.destinationLocation
+          ? { id: po.destinationLocation.id, name: po.destinationLocation.name }
+          : null,
+        shippingState: po.shippingState,
+        shippingAddress: po.shippingAddress,
         linesCount: po.lines.length,
         receiptsCount: po.goodsReceipts.length,
         createdAt: po.createdAt,

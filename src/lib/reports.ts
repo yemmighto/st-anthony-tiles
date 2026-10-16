@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient } from "@prisma/client";
+import { round2 } from "@/lib/money";
 
 // ─────────────────────────────────────────────────
 // Helpers
@@ -823,4 +824,309 @@ export async function getExpensesSummary(
     total,
     count: expenses.length,
   };
+}
+
+// ─────────────────────────────────────────────────
+// Order Profit Report (wholesale orders)
+// ─────────────────────────────────────────────────
+export type OrderProfitRow = {
+  orderId: string;
+  orderNumber: string;
+  orderDate: Date;
+  customerName: string;
+  destinationState: string | null;
+  status: string;
+  invoiceTotal: number;
+  supplierCostTotal: number;
+  deliveryCostPaidByUs: number;
+  otherExpensesTotal: number;
+  grossProfit: number;
+  grossMarginPct: number | null;   // null when invoiceTotal is 0
+  cashIn: number;
+  cashOut: number;
+  netCash: number;
+};
+
+export type OrderProfitFilters = {
+  from?: Date;
+  to?: Date;
+  customerId?: string;
+  state?: string;
+  status?: string;
+  onlyUnprofitable?: boolean;
+};
+
+export async function getOrderProfitReport(
+  prisma: PrismaClient,
+  businessId: string,
+  filters: OrderProfitFilters
+): Promise<OrderProfitRow[]> {
+  const orders = await prisma.order.findMany({
+    where: {
+      businessId,
+      ...(filters.from || filters.to
+        ? {
+            orderDate: {
+              ...(filters.from ? { gte: filters.from } : {}),
+              ...(filters.to ? { lte: filters.to } : {}),
+            },
+          }
+        : {}),
+      ...(filters.customerId ? { customerId: filters.customerId } : {}),
+      ...(filters.state ? { destinationState: filters.state } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+    },
+    include: {
+      customer: { select: { name: true } },
+    },
+    orderBy: { orderDate: "desc" },
+    take: 500,
+  });
+
+  const rows: OrderProfitRow[] = orders.map((o) => {
+    const invoiceTotal = Number(o.invoiceTotal);
+    const grossProfit = Number(o.grossProfit);
+    const grossMarginPct =
+      invoiceTotal > 0.001 ? round2((grossProfit / invoiceTotal) * 100) : null;
+    const cashIn = Number(o.cashIn);
+    const cashOut = Number(o.cashOut);
+    return {
+      orderId: o.id,
+      orderNumber: o.orderNumber,
+      orderDate: o.orderDate,
+      customerName: o.customer.name,
+      destinationState: o.destinationState,
+      status: o.status,
+      invoiceTotal,
+      supplierCostTotal: Number(o.supplierCostTotal),
+      deliveryCostPaidByUs: Number(o.deliveryCostPaidByUs),
+      otherExpensesTotal: Number(o.otherExpensesTotal),
+      grossProfit,
+      grossMarginPct,
+      cashIn,
+      cashOut,
+      netCash: round2(cashIn - cashOut),
+    };
+  });
+
+  if (filters.onlyUnprofitable) {
+    return rows.filter((r) => r.grossProfit < 0.001);
+  }
+
+  return rows;
+}
+
+// ─────────────────────────────────────────────────
+// Cash Position Report
+// ─────────────────────────────────────────────────
+export type CashPositionRow = {
+  orderId: string;
+  orderNumber: string;
+  orderDate: Date;
+  customerName: string;
+  status: string;
+  invoiceTotal: number;
+  cashIn: number;
+  cashOut: number;
+  netCash: number;
+  daysSinceOrder: number;
+};
+
+export async function getCashPositionReport(
+  prisma: PrismaClient,
+  businessId: string,
+  filters: { from?: Date; to?: Date; customerId?: string }
+): Promise<{
+  tiedUp: CashPositionRow[];      // netCash < 0 (we paid out more than collected)
+  inAdvance: CashPositionRow[];    // netCash > 0 (customer paid before we paid)
+  totals: {
+    totalTiedUp: number;
+    totalInAdvance: number;
+    netExposure: number;
+    orderCountTiedUp: number;
+  };
+}> {
+  const orders = await prisma.order.findMany({
+    where: {
+      businessId,
+      status: { not: "cancelled" },
+      ...(filters.from || filters.to
+        ? {
+            orderDate: {
+              ...(filters.from ? { gte: filters.from } : {}),
+              ...(filters.to ? { lte: filters.to } : {}),
+            },
+          }
+        : {}),
+      ...(filters.customerId ? { customerId: filters.customerId } : {}),
+    },
+    include: {
+      customer: { select: { name: true } },
+    },
+  });
+
+  const now = Date.now();
+  const rows: CashPositionRow[] = orders.map((o) => {
+    const cashIn = Number(o.cashIn);
+    const cashOut = Number(o.cashOut);
+    const netCash = round2(cashIn - cashOut);
+    const daysSinceOrder = Math.floor(
+      (now - o.orderDate.getTime()) / (1000 * 60 * 60 * 24)
+    );
+    return {
+      orderId: o.id,
+      orderNumber: o.orderNumber,
+      orderDate: o.orderDate,
+      customerName: o.customer.name,
+      status: o.status,
+      invoiceTotal: Number(o.invoiceTotal),
+      cashIn,
+      cashOut,
+      netCash,
+      daysSinceOrder,
+    };
+  });
+
+  const tiedUp = rows
+    .filter((r) => r.netCash < -0.001)
+    .sort((a, b) => a.netCash - b.netCash); // worst first
+
+  const inAdvance = rows
+    .filter((r) => r.netCash > 0.001)
+    .sort((a, b) => b.netCash - a.netCash);
+
+  const totalTiedUp = round2(tiedUp.reduce((s, r) => s - r.netCash, 0));
+  const totalInAdvance = round2(inAdvance.reduce((s, r) => s + r.netCash, 0));
+
+  return {
+    tiedUp,
+    inAdvance,
+    totals: {
+      totalTiedUp,
+      totalInAdvance,
+      netExposure: round2(totalTiedUp - totalInAdvance),
+      orderCountTiedUp: tiedUp.length,
+    },
+  };
+}
+
+// ─────────────────────────────────────────────────
+// Customer Performance Report
+// ─────────────────────────────────────────────────
+export type CustomerPerformanceRow = {
+  customerId: string;
+  customerName: string;
+  phone: string | null;
+  orderCount: number;
+  totalRevenue: number;
+  totalSupplierCost: number;
+  totalDeliveryCost: number;
+  totalGrossProfit: number;
+  avgMarginPct: number | null;
+  outstandingReceivables: number;   // unpaid sale balances
+  oldestUnpaidDays: number | null;
+};
+
+export async function getCustomerPerformanceReport(
+  prisma: PrismaClient,
+  businessId: string,
+  filters: { from?: Date; to?: Date; sortBy?: "profit" | "revenue" | "outstanding" }
+): Promise<CustomerPerformanceRow[]> {
+  const orders = await prisma.order.findMany({
+    where: {
+      businessId,
+      status: { not: "cancelled" },
+      ...(filters.from || filters.to
+        ? {
+            orderDate: {
+              ...(filters.from ? { gte: filters.from } : {}),
+              ...(filters.to ? { lte: filters.to } : {}),
+            },
+          }
+        : {}),
+    },
+    include: {
+      customer: { select: { id: true, name: true, phone: true } },
+    },
+  });
+
+  // Aggregate orders per customer
+  const map = new Map<string, CustomerPerformanceRow>();
+  for (const o of orders) {
+    const key = o.customerId;
+    if (!map.has(key)) {
+      map.set(key, {
+        customerId: key,
+        customerName: o.customer.name,
+        phone: o.customer.phone,
+        orderCount: 0,
+        totalRevenue: 0,
+        totalSupplierCost: 0,
+        totalDeliveryCost: 0,
+        totalGrossProfit: 0,
+        avgMarginPct: null,
+        outstandingReceivables: 0,
+        oldestUnpaidDays: null,
+      });
+    }
+    const g = map.get(key)!;
+    g.orderCount += 1;
+    g.totalRevenue = round2(g.totalRevenue + Number(o.invoiceTotal));
+    g.totalSupplierCost = round2(g.totalSupplierCost + Number(o.supplierCostTotal));
+    g.totalDeliveryCost = round2(g.totalDeliveryCost + Number(o.deliveryCostPaidByUs));
+    g.totalGrossProfit = round2(g.totalGrossProfit + Number(o.grossProfit));
+  }
+
+  // Compute avg margin + fetch outstanding receivables per customer
+  const now = Date.now();
+  const customerIds = Array.from(map.keys());
+
+  if (customerIds.length > 0) {
+    const unpaidSales = await prisma.sale.findMany({
+      where: {
+        businessId,
+        customerId: { in: customerIds },
+        status: "finalized",
+        balanceDue: { gt: 0 },
+      },
+      select: {
+        customerId: true,
+        balanceDue: true,
+        createdAt: true,
+      },
+    });
+
+    for (const s of unpaidSales) {
+      if (!s.customerId) continue;
+      const g = map.get(s.customerId);
+      if (!g) continue;
+      g.outstandingReceivables = round2(
+        g.outstandingReceivables + Number(s.balanceDue)
+      );
+      const ageDays = Math.floor(
+        (now - s.createdAt.getTime()) / (1000 * 60 * 60 * 24)
+      );
+      if (g.oldestUnpaidDays === null || ageDays > g.oldestUnpaidDays) {
+        g.oldestUnpaidDays = ageDays;
+      }
+    }
+  }
+
+  const rows = Array.from(map.values());
+  for (const r of rows) {
+    r.avgMarginPct =
+      r.totalRevenue > 0.001
+        ? round2((r.totalGrossProfit / r.totalRevenue) * 100)
+        : null;
+  }
+
+  const sortBy = filters.sortBy ?? "profit";
+  rows.sort((a, b) => {
+    if (sortBy === "revenue") return b.totalRevenue - a.totalRevenue;
+    if (sortBy === "outstanding")
+      return b.outstandingReceivables - a.outstandingReceivables;
+    return b.totalGrossProfit - a.totalGrossProfit;
+  });
+
+  return rows;
 }

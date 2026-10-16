@@ -63,8 +63,34 @@ export default function SupplierDetailClient({
         <div className={styles.kpis}>
           <div>
             <div className={styles.kpiLabel}>Balance owing</div>
-            <div className={`${styles.kpiValue} ${supplier.currentBalance > 0.001 ? styles.debtRed : ""}`}>
-              {formatNaira(supplier.currentBalance)}
+            <div
+              className={`${styles.kpiValue} ${
+                supplier.currentBalance > 0.001
+                  ? styles.debtRed
+                  : supplier.currentBalance < -0.001
+                  ? styles.creditGreen
+                  : ""
+              }`}
+            >
+              {formatNaira(Math.abs(supplier.currentBalance))}
+            </div>
+            <div
+              style={{
+                fontSize: 11,
+                marginTop: 4,
+                color:
+                  supplier.currentBalance > 0.001
+                    ? "var(--color-danger-fg)"
+                    : supplier.currentBalance < -0.001
+                    ? "var(--color-success-fg)"
+                    : "var(--color-text-muted)",
+              }}
+            >
+              {supplier.currentBalance > 0.001
+                ? "We owe the supplier"
+                : supplier.currentBalance < -0.001
+                ? "Supplier owes us"
+                : "Settled"}
             </div>
           </div>
           <div>
@@ -187,7 +213,7 @@ function RecordPaymentModal({
             <input className={styles.input} type="number" step="0.01" min="0.01"
               value={amount} onChange={(e) => setAmount(e.target.value)} />
             <div className={styles.muted} style={{ marginTop: 4 }}>
-              Current balance: {formatNaira(supplier.currentBalance)}
+              Current balance: {formatNaira(Math.abs(supplier.currentBalance))}
             </div>
           </div>
           <div className={styles.field}>
