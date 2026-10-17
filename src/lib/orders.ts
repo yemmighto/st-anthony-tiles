@@ -417,6 +417,15 @@ export async function closeOrder(
     );
   }
 
+  // Require a tax invoice before closing (skip if there's already one)
+  const saleCount = await tx.sale.count({ where: { orderId: params.orderId } });
+  if (saleCount === 0) {
+    throw new OrderError(
+      "Cannot close order without a tax invoice. Issue one first.",
+      409
+    );
+  }
+
   await tx.order.update({
     where: { id: params.orderId },
     data: { status: "closed" },

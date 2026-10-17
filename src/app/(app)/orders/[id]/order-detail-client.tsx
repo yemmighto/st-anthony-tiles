@@ -128,6 +128,9 @@ export default function OrderDetailClient({
   deliveries,
   canReceivePayment,
   canPaySupplier,
+  canIssueInvoice,
+  invoiceSaleId,
+  invoiceNumber,
   customerPayments,
   supplierPayments,
 }: {
@@ -142,6 +145,9 @@ export default function OrderDetailClient({
   deliveries: Delivery[];
   canReceivePayment: boolean;
   canPaySupplier: boolean;
+  canIssueInvoice: boolean;
+  invoiceSaleId: string | null;
+  invoiceNumber: string | null;
   customerPayments: CustomerPaymentRow[];
   supplierPayments: SupplierPaymentRow[];
 }) {
@@ -155,6 +161,7 @@ export default function OrderDetailClient({
   const [suppPayOpen, setSuppPayOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
+  const [issuing, setIssuing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const netCash = order.cashIn - order.cashOut;
@@ -184,6 +191,26 @@ export default function OrderDetailClient({
       return;
     }
     router.refresh();
+  }
+
+  async function doIssueInvoice() {
+    if (!confirm("Issue a tax invoice for this order? This creates a sale record and moves the order to 'invoiced'.")) return;
+    setError(null);
+    setIssuing(true);
+    const res = await fetch(`/api/orders/${order.id}/issue-invoice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    const json = await res.json();
+    setIssuing(false);
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to issue invoice");
+      return;
+    }
+    router.refresh();
+    // Open the print page in a new tab
+    window.open(`/orders/${order.id}/invoice`, "_blank");
   }
 
   async function removeLine(lineId: string) {
@@ -249,10 +276,45 @@ export default function OrderDetailClient({
               {confirming ? "Confirming…" : "Confirm order"}
             </button>
           )}
+          {canIssueInvoice && (
+            <button className={styles.primaryBtn} onClick={doIssueInvoice} disabled={issuing}>
+              {issuing ? "Issuing…" : "Issue Tax Invoice"}
+            </button>
+          )}
           {canClose && (
             <button className={styles.primaryBtn} onClick={doClose} disabled={closing}>
               {closing ? "Closing…" : "Close order"}
             </button>
+          )}
+          {invoiceSaleId && (
+            <a
+              href={`/orders/${order.id}/invoice`}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.secondaryBtn}
+            >
+              View Invoice {invoiceNumber ?? ""}
+            </a>
+          )}
+          {["confirmed", "ordered", "delivered", "invoiced", "closed"].includes(order.status) && (
+            <a
+              href={`/orders/${order.id}/proforma`}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.secondaryBtn}
+            >
+              Print Proforma
+            </a>
+          )}
+          {deliveries.length > 0 && (
+            <a
+              href={`/orders/${order.id}/delivery-note`}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.secondaryBtn}
+            >
+              Print Delivery Note
+            </a>
           )}
           {canCancel && (
             <button className={styles.secondaryBtn} onClick={() => setCancelOpen(true)}>

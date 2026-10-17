@@ -27,6 +27,7 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         },
         orderBy: { createdAt: "desc" },
       },
+      sales: { select: { id: true, invoiceNumber: true } },
       customerPayments: {
         include: {
           receivedByUser: { select: { name: true } },
@@ -129,6 +130,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         supplierId: p.supplier.id,
         createdAt: p.createdAt.toISOString(),
       }))}
+      canIssueInvoice={
+        ctx.permissions.has("orders.invoice") &&
+        !order.sales[0] &&
+        (order.status === "delivered" || order.status === "closed")
+      }
+      invoiceSaleId={order.sales[0]?.id ?? null}
+      invoiceNumber={order.sales[0]?.invoiceNumber ?? null}
       purchaseOrders={order.purchaseOrders.map((po) => ({
         id: po.id,
         orderNumber: po.orderNumber,

@@ -26,6 +26,7 @@ async function refreshOrderTotals(
       customerPayments: true,
       supplierPayments: true,
       expenses: true,
+      sales: { select: { id: true } },
     },
   });
 
@@ -79,6 +80,17 @@ async function refreshOrderTotals(
       cashOut: dec(cashOut),
     },
   });
+
+  // Sync linked Sale (if any) so paidTotal / balanceDue stay in step
+  for (const sale of order.sales) {
+    await tx.sale.update({
+      where: { id: sale.id },
+      data: {
+        paidTotal: dec(cashIn),
+        balanceDue: dec(Math.max(0, invoiceTotal - cashIn)),
+      },
+    });
+  }
 }
 
 // ─────────────────────────────────────────────────
