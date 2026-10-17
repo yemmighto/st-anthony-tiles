@@ -101,25 +101,23 @@ export default function PosClient({
     setResults([]);
   }, [locationId]);
 
-  // Debounced search
+  // Debounced fetch — browse all when query is blank, filter when typed
   useEffect(() => {
     if (!locationId) return;
-    if (!query.trim()) {
-      setResults([]);
-      return;
-    }
     setSearching(true);
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(
-          `/api/pos/search?locationId=${locationId}&q=${encodeURIComponent(query.trim())}`
-        );
+        const q = query.trim();
+        const url = q
+          ? `/api/pos/search?locationId=${locationId}&q=${encodeURIComponent(q)}`
+          : `/api/pos/search?locationId=${locationId}`;
+        const res = await fetch(url);
         const json = await res.json();
         setResults(json.data || []);
       } finally {
         setSearching(false);
       }
-    }, 180);
+    }, query.trim() ? 180 : 0); // instant on empty (browse), debounced on search
     return () => clearTimeout(t);
   }, [query, locationId]);
 
@@ -271,31 +269,41 @@ export default function PosClient({
             <input
               ref={searchRef}
               className={styles.searchInput}
-              placeholder="Search product name or SKU… (e.g. ROYAL WHITE 60X60)"
+              placeholder="Search product name or SKU… (leave blank to browse all products)"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
 
           <div className={styles.results}>
-            {!query.trim() && (
+            {searching && results.length === 0 && (
+              <div className={styles.emptyState}>Loading products…</div>
+            )}
+
+            {!searching && results.length === 0 && !query.trim() && (
               <div className={styles.emptyState}>
-                Start typing a product name or SKU to see matching products.
+                No active products at this branch yet.
               </div>
             )}
 
-            {query.trim() && searching && results.length === 0 && (
-              <div className={styles.emptyState}>Searching…</div>
-            )}
-
-            {query.trim() && !searching && results.length === 0 && (
-              <div className={styles.emptyState}>No products match &quot;{query}&quot;.</div>
+            {!searching && results.length === 0 && query.trim() && (
+              <div className={styles.emptyState}>
+                No products match &quot;{query.trim()}&quot;.
+              </div>
             )}
 
             {results.length > 0 && (
               <>
                 <div className={styles.resultCount}>
-                  {results.length} match{results.length === 1 ? "" : "es"} — click to add
+                  {query.trim() ? (
+                    <>
+                      {results.length} match{results.length === 1 ? "" : "es"} for &quot;{query.trim()}&quot;
+                    </>
+                  ) : (
+                    <>
+                      {results.length} product{results.length === 1 ? "" : "s"} — click to add
+                    </>
+                  )}
                 </div>
                 <div className={styles.resultGrid}>
                   {results.map((r) => {

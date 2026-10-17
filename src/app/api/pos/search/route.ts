@@ -15,18 +15,20 @@ export async function GET(req: NextRequest) {
     if (!locationId) return fail("locationId required", 400);
     if (!ctx.locationIds.includes(locationId)) return fail("No access to this branch", 403);
 
-    if (q.length < 1) return ok([]);
-
     const variants = await prisma.productVariant.findMany({
       where: {
         product: { businessId: ctx.session.businessId, status: "active" },
         status: "active",
-        OR: [
-          { sku: { contains: q, mode: "insensitive" } },
-          { colour: { contains: q, mode: "insensitive" } },
-          { size: { contains: q, mode: "insensitive" } },
-          { product: { name: { contains: q, mode: "insensitive" } } },
-        ],
+        ...(q.length >= 1
+          ? {
+              OR: [
+                { sku: { contains: q, mode: "insensitive" } },
+                { colour: { contains: q, mode: "insensitive" } },
+                { size: { contains: q, mode: "insensitive" } },
+                { product: { name: { contains: q, mode: "insensitive" } } },
+              ],
+            }
+          : {}),
       },
       include: {
         product: { select: { name: true, categoryId: true, brandId: true } },
@@ -35,7 +37,7 @@ export async function GET(req: NextRequest) {
           select: { onHandQty: true, reservedQty: true },
         },
       },
-      take: 30,
+      take: q.length >= 1 ? 30 : 200,
       orderBy: [{ product: { name: "asc" } }, { sku: "asc" }],
     });
 
