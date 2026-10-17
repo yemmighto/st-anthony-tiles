@@ -372,23 +372,87 @@ export default function OrderDetailClient({
               {formatNaira(netCash)}
             </div>
           </div>
-          <div className={styles.kpi}>
-            <div className={styles.kpiLabel}>Balance due from customer</div>
-            <div className={`${styles.kpiValue} ${order.invoiceTotal - order.cashIn > 0.001 ? styles.debtRed : styles.profitGreen}`}>
-              {formatNaira(Math.max(0, order.invoiceTotal - order.cashIn))}
-            </div>
-          </div>
-          <div className={styles.kpi}>
-            <div className={styles.kpiLabel}>Still owed to suppliers</div>
-            <div className={`${styles.kpiValue} ${order.supplierCostTotal - supplierPayments.reduce((s, p) => s + p.amount, 0) > 0.001 ? styles.debtRed : styles.profitGreen}`}>
-              {formatNaira(
-                Math.max(
-                  0,
-                  order.supplierCostTotal - supplierPayments.reduce((s, p) => s + p.amount, 0)
-                )
-              )}
-            </div>
-          </div>
+          {(() => {
+            const bal = Math.round((order.invoiceTotal - order.cashIn) * 100) / 100;
+            if (bal > 0.001) {
+              return (
+                <div className={styles.kpi}>
+                  <div className={styles.kpiLabel}>Balance due from customer</div>
+                  <div className={`${styles.kpiValue} ${styles.debtRed}`}>
+                    {formatNaira(bal)}
+                  </div>
+                  <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-danger-fg)" }}>
+                    Customer owes us
+                  </div>
+                </div>
+              );
+            }
+            if (bal < -0.001) {
+              return (
+                <div className={styles.kpi}>
+                  <div className={styles.kpiLabel}>Customer credit</div>
+                  <div className={`${styles.kpiValue} ${styles.profitGreen}`}>
+                    {formatNaira(Math.abs(bal))}
+                  </div>
+                  <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-success-fg)" }}>
+                    We owe the customer
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div className={styles.kpi}>
+                <div className={styles.kpiLabel}>Customer balance</div>
+                <div className={styles.kpiValue} style={{ color: "var(--color-text-muted)" }}>
+                  ₦0.00
+                </div>
+                <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-text-muted)" }}>
+                  Fully paid
+                </div>
+              </div>
+            );
+          })()}
+          {(() => {
+            const supplierPaid = supplierPayments.reduce((s, p) => s + p.amount, 0);
+            const bal = Math.round((order.supplierCostTotal - supplierPaid) * 100) / 100;
+            if (bal > 0.001) {
+              return (
+                <div className={styles.kpi}>
+                  <div className={styles.kpiLabel}>Still owed to suppliers</div>
+                  <div className={`${styles.kpiValue} ${styles.debtRed}`}>
+                    {formatNaira(bal)}
+                  </div>
+                  <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-danger-fg)" }}>
+                    We owe suppliers
+                  </div>
+                </div>
+              );
+            }
+            if (bal < -0.001) {
+              return (
+                <div className={styles.kpi}>
+                  <div className={styles.kpiLabel}>Suppliers overpaid</div>
+                  <div className={`${styles.kpiValue} ${styles.profitGreen}`}>
+                    {formatNaira(Math.abs(bal))}
+                  </div>
+                  <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-success-fg)" }}>
+                    Suppliers owe us (credit)
+                  </div>
+                </div>
+              );
+            }
+            return (
+              <div className={styles.kpi}>
+                <div className={styles.kpiLabel}>Supplier balance</div>
+                <div className={styles.kpiValue} style={{ color: "var(--color-text-muted)" }}>
+                  ₦0.00
+                </div>
+                <div style={{ fontSize: 11, marginTop: 4, color: "var(--color-text-muted)" }}>
+                  Fully paid
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

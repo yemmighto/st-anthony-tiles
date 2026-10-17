@@ -49,6 +49,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
   const creditsSum = supplier.creditNotes.reduce((s, r) => s + Number(r.remaining), 0);
   const unallocated = Number(supplier.unallocatedCredit ?? 0);
   const balance = Math.round((openingBalance + receiptsBalance - creditsSum - unallocated) * 100) / 100;
+  // Total unpaid payables BEFORE subtracting credits — this is what applySupplierCredit targets
+  const outstandingDebt = Math.round((openingBalance + receiptsBalance) * 100) / 100;
 
   type Entry = {
     date: string;
@@ -107,6 +109,8 @@ export default async function SupplierDetailPage({ params }: { params: Promise<{
         address: supplier.address,
         paymentTerms: supplier.paymentTerms,
         currentBalance: balance,
+        unallocatedCredit: Number(supplier.unallocatedCredit ?? 0),
+        outstandingDebt,
       }}
       statement={statement}
       canPay={ctx.permissions.has("purchase.approve")}
