@@ -27,7 +27,25 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         },
         orderBy: { createdAt: "desc" },
       },
-      sales: { select: { id: true, invoiceNumber: true } },
+      sales: {
+        select: {
+          id: true,
+          invoiceNumber: true,
+          returns: {
+            orderBy: { createdAt: "desc" },
+            select: {
+              id: true,
+              returnNumber: true,
+              status: true,
+              reason: true,
+              totalCredit: true,
+              appliedToSale: true,
+              creditedToCustomer: true,
+              createdAt: true,
+            },
+          },
+        },
+      },
       customerPayments: {
         include: {
           receivedByUser: { select: { name: true } },
@@ -137,6 +155,21 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
       }
       invoiceSaleId={order.sales[0]?.id ?? null}
       invoiceNumber={order.sales[0]?.invoiceNumber ?? null}
+      canProcessReturns={
+        ctx.permissions.has("returns.process") &&
+        !!order.sales[0] &&
+        (order.status === "invoiced" || order.status === "closed")
+      }
+      returns={(order.sales[0]?.returns ?? []).map((r) => ({
+        id: r.id,
+        returnNumber: r.returnNumber,
+        status: r.status,
+        reason: r.reason,
+        totalCredit: Number(r.totalCredit),
+        appliedToSale: Number(r.appliedToSale),
+        creditedToCustomer: Number(r.creditedToCustomer),
+        createdAt: r.createdAt.toISOString(),
+      }))}
       purchaseOrders={order.purchaseOrders.map((po) => ({
         id: po.id,
         orderNumber: po.orderNumber,

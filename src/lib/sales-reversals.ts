@@ -85,6 +85,16 @@ export async function reverseSale(
     },
   });
   if (!sale) throw new ReversalError("Sale not found", 404);
+
+  // Order-linked sales must be reversed via the return flow, not here.
+  // (Order state, linked POs, deliveries, and payments are all coupled to the sale.)
+  if (sale.orderId) {
+    throw new ReversalError(
+      "Cannot reverse a sale that is linked to a wholesale order. Use the Return flow instead to credit the customer for returned goods.",
+      409
+    );
+  }
+
   if (sale.status === "reversed") {
     throw new ReversalError("Sale is already reversed");
   }

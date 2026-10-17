@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { postStockMovement } from "@/lib/inventory";
+import { refreshOrderTotals } from "@/lib/order-totals";
 import { round2, dec } from "@/lib/money";
 
 export class ReturnError extends Error {
@@ -77,6 +78,7 @@ export async function completeReturn(
           balanceDue: true,
           paidTotal: true,
           total: true,
+          orderId: true,
         },
       },
     },
@@ -221,6 +223,12 @@ export async function completeReturn(
     where: { key: idempotencyKey },
     data: { resultRef: ret.id },
   });
+
+  // If the sale is linked to a wholesale order, refresh order totals so
+  // balance due reflects the return credit.
+  if (ret.sale.orderId) {
+    await refreshOrderTotals(tx, ret.sale.orderId);
+  }
 
   return {
     returnId: ret.id,

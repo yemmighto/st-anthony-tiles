@@ -44,7 +44,13 @@ type LineState = {
   condition: "sellable" | "damaged" | "write_off";
 };
 
-export default function NewReturnClient() {
+export default function NewReturnClient({
+  initialSaleId,
+  fromOrderId,
+}: {
+  initialSaleId: string | null;
+  fromOrderId: string | null;
+} = { initialSaleId: null, fromOrderId: null }) {
   const router = useRouter();
 
   const [query, setQuery] = useState("");
@@ -135,6 +141,14 @@ export default function NewReturnClient() {
     );
   }
 
+  // If we arrived from an order detail page with ?saleId=, auto-load it
+  useEffect(() => {
+    if (initialSaleId && !sale && !loadingSale) {
+      pickSale(initialSaleId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialSaleId]);
+
   function updateLine(idx: number, patch: Partial<LineState>) {
     setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   }
@@ -207,6 +221,28 @@ export default function NewReturnClient() {
           </p>
         </div>
       </div>
+
+      {fromOrderId && sale && (
+        <div
+          style={{
+            background: "var(--color-info-bg)",
+            color: "var(--color-info-fg)",
+            padding: 12,
+            borderRadius: 8,
+            marginBottom: 16,
+            fontSize: 13,
+          }}
+        >
+          Returning goods from order · invoice <strong>{sale.invoiceNumber}</strong>
+          {" · "}
+          <a
+            href={`/orders/${fromOrderId}`}
+            style={{ color: "inherit", textDecoration: "underline" }}
+          >
+            Back to order
+          </a>
+        </div>
+      )}
 
       {error && <div className={styles.error}>{error}</div>}
 

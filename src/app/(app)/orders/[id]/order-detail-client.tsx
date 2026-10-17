@@ -91,6 +91,17 @@ type SupplierPaymentRow = {
   createdAt: string;
 };
 
+type ReturnRow = {
+  id: string;
+  returnNumber: string;
+  status: string;
+  reason: string;
+  totalCredit: number;
+  appliedToSale: number;
+  creditedToCustomer: number;
+  createdAt: string;
+};
+
 type LinkedPO = {
   id: string;
   orderNumber: string;
@@ -131,6 +142,8 @@ export default function OrderDetailClient({
   canIssueInvoice,
   invoiceSaleId,
   invoiceNumber,
+  canProcessReturns,
+  returns,
   customerPayments,
   supplierPayments,
 }: {
@@ -148,6 +161,8 @@ export default function OrderDetailClient({
   canIssueInvoice: boolean;
   invoiceSaleId: string | null;
   invoiceNumber: string | null;
+  canProcessReturns: boolean;
+  returns: ReturnRow[];
   customerPayments: CustomerPaymentRow[];
   supplierPayments: SupplierPaymentRow[];
 }) {
@@ -294,6 +309,14 @@ export default function OrderDetailClient({
               className={styles.secondaryBtn}
             >
               View Invoice {invoiceNumber ?? ""}
+            </a>
+          )}
+          {canProcessReturns && invoiceSaleId && (
+            <a
+              href={`/returns/new?saleId=${invoiceSaleId}&fromOrder=${order.id}`}
+              className={styles.secondaryBtn}
+            >
+              Return goods
             </a>
           )}
           {["confirmed", "ordered", "delivered", "invoiced", "closed"].includes(order.status) && (
@@ -495,6 +518,51 @@ export default function OrderDetailClient({
           </table>
         )}
       </div>
+
+      {/* Returns */}
+      {returns.length > 0 && (
+        <div className={styles.card}>
+          <div className={styles.cardHeader}>
+            <h2 className={styles.cardTitle}>Returns ({returns.length})</h2>
+          </div>
+          <table className={styles.table} style={{ border: "none", borderRadius: 0 }}>
+            <thead>
+              <tr>
+                <th>Return #</th>
+                <th>Date</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th className={styles.num}>Credit</th>
+                <th className={styles.num}>Applied to invoice</th>
+                <th className={styles.num}>Credited to customer</th>
+              </tr>
+            </thead>
+            <tbody>
+              {returns.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <Link href={`/returns/${r.id}`} className={styles.link}>
+                      {r.returnNumber}
+                    </Link>
+                  </td>
+                  <td className={styles.muted}>
+                    {new Date(r.createdAt).toLocaleDateString("en-NG", { dateStyle: "medium" })}
+                  </td>
+                  <td className={styles.muted}>{r.reason}</td>
+                  <td>
+                    <span className={styles.badge} style={{ background: "#F3F4F6", color: "#4B5563" }}>
+                      {r.status}
+                    </span>
+                  </td>
+                  <td className={styles.num}>{formatNaira(r.totalCredit)}</td>
+                  <td className={styles.num}>{formatNaira(r.appliedToSale)}</td>
+                  <td className={styles.num}>{formatNaira(r.creditedToCustomer)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {/* Linked Purchase Orders */}
       <div className={styles.card}>
