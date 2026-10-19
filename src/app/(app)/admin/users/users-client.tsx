@@ -138,6 +138,18 @@ export default function UsersClient({
                   {canManage && (
                     <td>
                       <div className={styles.rowActions}>
+                        <Link
+                          href={`/admin/users/${u.id}/edit`}
+                          className={styles.smallBtn}
+                          style={{
+                            textDecoration: "none",
+                            background: "var(--color-surface-alt)",
+                            color: "var(--color-text)",
+                            border: "1px solid var(--color-border)",
+                          }}
+                        >
+                          Edit
+                        </Link>
                         {isSelf ? (
                           <span className={styles.muted} style={{ fontSize: 11 }}>
                             Cannot disable yourself
