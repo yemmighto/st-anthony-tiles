@@ -44,6 +44,28 @@ export async function POST(req: NextRequest) {
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
     if (existing) return fail("A user with this email already exists", 409);
 
+    // Validate that every roleId and locationId belongs to THIS business.
+    // Without this, a foreign roleId/locationId from another tenant would grant
+    // cross-business access.
+    if (input.roleIds.length) {
+      const validRoles = await prisma.role.findMany({
+        where: { id: { in: input.roleIds }, businessId: ctx.session.businessId },
+        select: { id: true },
+      });
+      if (validRoles.length !== input.roleIds.length) {
+        return fail("One or more roles are invalid for this business", 400);
+      }
+    }
+    if (input.locationIds.length) {
+      const validLocations = await prisma.location.findMany({
+        where: { id: { in: input.locationIds }, businessId: ctx.session.businessId },
+        select: { id: true },
+      });
+      if (validLocations.length !== input.locationIds.length) {
+        return fail("One or more branches are invalid for this business", 400);
+      }
+    }
+
     const passwordHash = await hashPassword(input.password);
 
     const user = await prisma.$transaction(async (tx) => {

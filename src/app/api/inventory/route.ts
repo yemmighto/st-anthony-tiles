@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
     const balances = await prisma.inventoryBalance.findMany({
       where: {
         locationId: { in: allowedLocationIds },
+        location: { businessId: ctx.session.businessId },  // defense-in-depth
         ...(q
           ? {
               productVariant: {

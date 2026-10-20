@@ -65,6 +65,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       return fail("You cannot disable your own account", 403);
     }
 
+    // Validate that every roleId and locationId belongs to THIS business.
+    if (input.roleIds && input.roleIds.length) {
+      const validRoles = await prisma.role.findMany({
+        where: { id: { in: input.roleIds }, businessId: ctx.session.businessId },
+        select: { id: true },
+      });
+      if (validRoles.length !== input.roleIds.length) {
+        return fail("One or more roles are invalid for this business", 400);
+      }
+    }
+    if (input.locationIds && input.locationIds.length) {
+      const validLocations = await prisma.location.findMany({
+        where: { id: { in: input.locationIds }, businessId: ctx.session.businessId },
+        select: { id: true },
+      });
+      if (validLocations.length !== input.locationIds.length) {
+        return fail("One or more branches are invalid for this business", 400);
+      }
+    }
+
     await prisma.$transaction(async (tx) => {
       if (input.name !== undefined || input.status !== undefined) {
         await tx.user.update({
