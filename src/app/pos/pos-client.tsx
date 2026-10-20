@@ -16,6 +16,7 @@ type SearchResult = {
   size: string | null;
   design: string | null;
   baseUnit: string;
+  imageUrl: string | null;
   retailPrice: number | null;
   wholesalePrice: number | null;
   minPrice: number | null;
@@ -317,23 +318,34 @@ export default function PosClient({
                         data-out={out}
                         onClick={() => !out && addToCart(r)}
                       >
-                        <div className={styles.resultTop}>
-                          <div className={styles.resultName}>{r.product.name}</div>
-                          <span className={styles.resultSku}>{r.sku}</span>
+                        <div className={styles.resultImage}>
+                          {r.imageUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={r.imageUrl} alt={r.product.name} />
+                          ) : (
+                            <span className={styles.resultImageEmpty}>No image</span>
+                          )}
+                          {out && (
+                            <span className={styles.resultOutBadge}>Out of stock</span>
+                          )}
                         </div>
-                        {label && <div className={styles.resultMeta}>{label}</div>}
-                        <div className={styles.resultBottom}>
-                          <div className={styles.resultPrice}>
-                            {formatNaira(r.retailPrice ?? 0)}
-                          </div>
-                          <div
-                            className={`${styles.resultStock} ${
-                              out ? styles.resultStockOut : low ? styles.resultStockLow : ""
-                            }`}
-                          >
-                            {out
-                              ? "Out of stock"
-                              : `${r.stock.available} ${r.baseUnit} avail`}
+                        <div className={styles.resultBody}>
+                          <div className={styles.resultName}>{r.product.name}</div>
+                          <div className={styles.resultSku}>{r.sku}</div>
+                          {label && <div className={styles.resultMeta}>{label}</div>}
+                          <div className={styles.resultFooter}>
+                            <div className={styles.resultPrice}>
+                              {formatNaira(r.retailPrice ?? 0)}
+                            </div>
+                            <div
+                              className={`${styles.resultStock} ${
+                                out ? styles.resultStockOut : low ? styles.resultStockLow : ""
+                              }`}
+                            >
+                              {out
+                                ? "0 avail"
+                                : `${r.stock.available} ${r.baseUnit}`}
+                            </div>
                           </div>
                         </div>
                       </div>

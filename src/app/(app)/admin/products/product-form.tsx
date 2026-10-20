@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "./products.module.css";
+import { uploadProductImage } from "@/lib/image-utils";
 
 type Option = { id: string; name: string };
 
@@ -19,6 +20,7 @@ export type VariantState = {
   wholesalePrice: string;
   minPrice: string;
   reorderLevel: string;
+  imageUrl: string;
   _deleted?: boolean;          // mark for deletion on save (edit mode)
 };
 
@@ -40,6 +42,7 @@ export type ProductInitial = {
     wholesalePrice: number | null;
     minPrice: number | null;
     reorderLevel: number;
+    imageUrl: string | null;
   }[];
 };
 
@@ -54,6 +57,7 @@ const emptyVariant = (): VariantState => ({
   wholesalePrice: "",
   minPrice: "",
   reorderLevel: "0",
+  imageUrl: "",
 });
 
 export default function ProductForm({
@@ -87,6 +91,7 @@ export default function ProductForm({
           wholesalePrice: v.wholesalePrice != null ? String(v.wholesalePrice) : "",
           minPrice: v.minPrice != null ? String(v.minPrice) : "",
           reorderLevel: String(v.reorderLevel ?? 0),
+          imageUrl: v.imageUrl ?? "",
         }))
       : [emptyVariant()]
   );
@@ -132,6 +137,7 @@ export default function ProductForm({
             wholesalePrice: v.wholesalePrice === "" ? null : Number(v.wholesalePrice),
             minPrice: v.minPrice === "" ? null : Number(v.minPrice),
             reorderLevel: Number(v.reorderLevel) || 0,
+            imageUrl: v.imageUrl || null,
           })),
         };
         const res = await fetch("/api/products", {
@@ -186,6 +192,7 @@ export default function ProductForm({
               wholesalePrice: v.wholesalePrice === "" ? null : Number(v.wholesalePrice),
               minPrice: v.minPrice === "" ? null : Number(v.minPrice),
               reorderLevel: Number(v.reorderLevel) || 0,
+              imageUrl: v.imageUrl || null,
             }),
           });
         } else {
@@ -204,6 +211,7 @@ export default function ProductForm({
               wholesalePrice: v.wholesalePrice === "" ? null : Number(v.wholesalePrice),
               minPrice: v.minPrice === "" ? null : Number(v.minPrice),
               reorderLevel: Number(v.reorderLevel) || 0,
+              imageUrl: v.imageUrl || null,
             }),
           });
         }
@@ -294,6 +302,14 @@ export default function ProductForm({
                   )}
                 </div>
 
+                <div className={styles.field}>
+                  <label className={styles.label}>Image</label>
+                  <VariantImagePicker
+                    value={v.imageUrl}
+                    onChange={(url) => updateVariant(i, { imageUrl: url })}
+                  />
+                </div>
+
                 <div className={styles.grid2}>
                   <div className={styles.field}>
                     <label className={styles.label}>SKU *</label>
@@ -348,6 +364,125 @@ export default function ProductForm({
           </button>
         </div>
       </form>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Variant image picker
+// ─────────────────────────────────────────────────
+function VariantImagePicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (url: string) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string>(value);
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploading(true);
+    setPreview(URL.createObjectURL(file));
+    try {
+      const url = await uploadProductImage(file);
+      onChange(url);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+      setPreview(value);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function clear() {
+    onChange("");
+    setPreview("");
+  }
+
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+      <div
+        style={{
+          width: 80,
+          height: 80,
+          borderRadius: 8,
+          border: "1px solid var(--color-border)",
+          background: "var(--color-surface-alt)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+          flexShrink: 0,
+        }}
+      >
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={preview}
+            alt="Product"
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        ) : (
+          <span style={{ fontSize: 11, color: "var(--color-text-muted)" }}>No image</span>
+        )}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <label
+            style={{
+              display: "inline-block",
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--color-border)",
+              borderRadius: 6,
+              cursor: uploading ? "not-allowed" : "pointer",
+              background: "white",
+              opacity: uploading ? 0.6 : 1,
+            }}
+          >
+            {uploading ? "Uploading…" : preview ? "Change" : "Upload"}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFile}
+              disabled={uploading}
+              style={{ display: "none" }}
+            />
+          </label>
+          {preview && !uploading && (
+            <button
+              type="button"
+              onClick={clear}
+              style={{
+                padding: "6px 12px",
+                fontSize: 12,
+                color: "var(--color-danger-fg)",
+                border: "1px solid var(--color-border)",
+                borderRadius: 6,
+                cursor: "pointer",
+                background: "white",
+              }}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 6 }}>
+          JPEG or PNG. Auto-resized to 800px max. Recommended: square 800×800.
+        </div>
+        {error && (
+          <div style={{ fontSize: 11, color: "var(--color-danger-fg)", marginTop: 4 }}>
+            {error}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

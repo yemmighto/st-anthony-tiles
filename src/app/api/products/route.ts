@@ -98,6 +98,7 @@ export async function POST(req: NextRequest) {
           wholesalePrice: v.wholesalePrice ?? null,
           minPrice: v.minPrice ?? null,
           reorderLevel: v.reorderLevel ?? 0,
+          imageUrl: v.imageUrl ?? null,
         })),
       });
 

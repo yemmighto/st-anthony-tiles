@@ -49,6 +49,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
           wholesalePrice: v.wholesalePrice ? Number(v.wholesalePrice) : null,
           minPrice: v.minPrice ? Number(v.minPrice) : null,
           reorderLevel: v.reorderLevel ?? 0,
+          imageUrl: v.imageUrl,
         })),
       }}
     />

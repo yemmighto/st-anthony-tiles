@@ -38,6 +38,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         wholesalePrice: input.wholesalePrice === undefined ? undefined : input.wholesalePrice,
         minPrice: input.minPrice === undefined ? undefined : input.minPrice,
         reorderLevel: input.reorderLevel ?? undefined,
+        imageUrl: input.imageUrl === undefined ? undefined : input.imageUrl,
       },
     });
     return ok(updated);

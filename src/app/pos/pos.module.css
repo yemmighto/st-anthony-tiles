@@ -113,30 +113,139 @@
 
 .resultGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 1280px) {
+  .resultGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .resultGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .resultGrid { grid-template-columns: 1fr; }
 }
 
 .result {
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3);
+  border-radius: 12px;
+  overflow: hidden;
   cursor: pointer;
   background: white;
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+  display: flex;
+  flex-direction: column;
 }
 .result:hover {
   border-color: var(--color-primary);
-  box-shadow: 0 2px 8px rgba(15, 61, 92, 0.08);
+  box-shadow: 0 6px 20px rgba(15, 61, 92, 0.14);
+  transform: translateY(-2px);
+}
+.result:hover .resultImage img {
+  transform: scale(1.05);
 }
 .result[data-out="true"] {
-  opacity: 0.55;
+  opacity: 0.6;
   cursor: not-allowed;
 }
 .result[data-out="true"]:hover {
   border-color: var(--color-border);
   box-shadow: none;
+  transform: none;
 }
+
+.resultImage {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background: #F7F8FA;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.resultImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.25s ease;
+}
+.resultImageEmpty {
+  font-size: 12px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 12px;
+}
+.resultOutBadge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--color-danger-fg);
+  color: white;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.resultBody {
+  padding: 10px 12px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+.resultName {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--color-text);
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.resultSku {
+  font-family: ui-monospace, monospace;
+  font-size: 10px;
+  background: var(--color-surface-alt);
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--color-text-muted);
+  align-self: flex-start;
+}
+.resultMeta {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.resultFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: auto;
+  padding-top: 8px;
+  gap: 8px;
+}
+.resultPrice {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-primary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.resultStock {
+  font-size: 11px;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.resultStockLow { color: #B45309; font-weight: 600; }
+.resultStockOut { color: var(--color-danger-fg); font-weight: 600; }
 
 .resultTop {
   display: flex;

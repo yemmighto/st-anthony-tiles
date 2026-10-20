@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
           select: { onHandQty: true, reservedQty: true },
         },
       },
-      take: q.length >= 1 ? 30 : 200,
+take: q.length >= 1 ? 30 : 200,
       orderBy: [{ product: { name: "asc" } }, { sku: "asc" }],
     });
 
@@ -53,6 +53,7 @@ export async function GET(req: NextRequest) {
           size: v.size,
           design: v.design,
           baseUnit: v.baseUnit,
+          imageUrl: v.imageUrl,
           retailPrice: v.retailPrice ? Number(v.retailPrice) : null,
           wholesalePrice: v.wholesalePrice ? Number(v.wholesalePrice) : null,
           minPrice: v.minPrice ? Number(v.minPrice) : null,

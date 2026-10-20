@@ -48,6 +48,7 @@ export const variantSchema = z.object({
   wholesalePrice: z.coerce.number().nonnegative().optional().nullable(),
   minPrice: z.coerce.number().nonnegative().optional().nullable(),
   reorderLevel: z.coerce.number().int().nonnegative().default(0),
+  imageUrl: z.string().url().optional().nullable(),
 });
 
 export const productSchema = z.object({
