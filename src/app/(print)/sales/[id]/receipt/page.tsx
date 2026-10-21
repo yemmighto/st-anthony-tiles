@@ -54,6 +54,25 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
         <Link href="/pos" className={styles.backLink}>← New sale</Link>
         <div className={styles.toolbarActions}>
           <Link href="/sales" className={styles.backLink}>Sales list</Link>
+          <Link
+            href={`/sales/${sale.id}/invoice-receipt`}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              background: "white",
+              color: "var(--color-primary)",
+              border: "1px solid var(--color-primary)",
+              padding: "8px 14px",
+              borderRadius: 8,
+              fontSize: 13,
+              fontWeight: 600,
+              textDecoration: "none",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Print invoice receipt
+          </Link>
           <PrintButton />
           {canReverse && (
             <ReverseButton
