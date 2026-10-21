@@ -27,6 +27,7 @@ model Business {
   receiptSeq        Int      @default(0)
   poSeq             Int      @default(0)
   orderSeq          Int      @default(0)
+  tripSeq           Int      @default(0)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -44,6 +45,10 @@ model Business {
   supplierPayments    SupplierPayment[]
   auditLogs           AuditLog[]
   orders              Order[]
+  trucks              Truck[]
+  drivers             Driver[]
+  trips               Trip[]
+  tripExpenses        TripExpense[]
   customerOpeningBalances CustomerOpeningBalance[]
   supplierOpeningBalances SupplierOpeningBalance[]
   transferSeq         Int                  @default(0)
@@ -128,6 +133,8 @@ model User {
   customerOpeningBalancesCreated CustomerOpeningBalance[] @relation("CustomerOpeningBalanceCreatedBy")
   supplierOpeningBalancesCreated SupplierOpeningBalance[] @relation("SupplierOpeningBalanceCreatedBy")
   ordersCreated          Order[]  @relation("OrderCreatedBy")
+  tripsCreated           Trip[]   @relation("TripCreatedBy")
+  tripExpensesCreated    TripExpense[] @relation("TripExpenseCreatedBy")
   orderDeliveriesRecorded OrderDelivery[] @relation("OrderDeliveryRecordedBy")
   shiftsAsCashier          CashierShift[]       @relation("ShiftCashier")
   shiftsReviewed           CashierShift[]       @relation("ShiftReviewedBy")
@@ -327,6 +334,7 @@ model Customer {
   creditNotes CustomerCreditNote[]
   openingBalances CustomerOpeningBalance[]
   orders      Order[]
+  trips       Trip[]
 
   @@index([businessId, name])
   @@map("customers")
@@ -1205,6 +1213,7 @@ model Order {
   expenses          Expense[]
   purchaseOrders    PurchaseOrder[]
   sales             Sale[]
+  relatedTrips      Trip[]   @relation("TripRelatedOrder")
 
   @@index([businessId, createdAt])
   @@index([customerId])
@@ -1273,4 +1282,135 @@ model OrderDelivery {
 
   @@index([orderId])
   @@map("order_deliveries")
+}
+
+// ─────────────────────────────────────────────────
+// Services: Truck Rental / Logistics
+// ─────────────────────────────────────────────────
+
+model Truck {
+  id            String   @id @default(uuid())
+  businessId    String
+  serialCode    String
+  plateNumber   String?
+  model         String?
+  make          String?
+  year          Int?
+  capacityTons  Decimal? @db.Decimal(10, 2)
+  status        String   @default("active") // active | maintenance | inactive
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  trips         Trip[]
+  expenses      TripExpense[]
+
+  @@unique([businessId, serialCode])
+  @@index([businessId, status])
+  @@map("trucks")
+}
+
+model Driver {
+  id            String   @id @default(uuid())
+  businessId    String
+  name          String
+  phone         String?
+  licenseNumber String?
+  address       String?
+  status        String   @default("active") // active | inactive
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  trips         Trip[]
+
+  @@index([businessId, status])
+  @@map("drivers")
+}
+
+model Trip {
+  id                    String    @id @default(uuid())
+  businessId            String
+  tripNumber            String
+  tripDate              DateTime
+  status                String    @default("completed") // planned | in_progress | completed | paid
+
+  truckId               String
+  driverId              String
+  customerId            String?   // optional link to existing customer
+  customerName          String?   // snapshot; auto-filled from customer if linked
+  customerPhone         String?
+
+  origin                String
+  destination           String
+  distanceKm            Decimal?  @db.Decimal(10, 2)
+  loadDescription       String?
+  loadWeightTons        Decimal?  @db.Decimal(10, 2)
+
+  relatedOrderId        String?   // optional link to a wholesale order this trip served
+
+  // Revenue
+  customerCharge        Decimal   @db.Decimal(14, 2)
+  paidAmount            Decimal   @default(0) @db.Decimal(14, 2)
+  balanceDue            Decimal   @default(0) @db.Decimal(14, 2)
+  paidAt                DateTime?
+
+  // Trip costs
+  driverSalary          Decimal   @default(0) @db.Decimal(14, 2)
+  dispatchFee           Decimal   @default(0) @db.Decimal(14, 2)
+  managerFee            Decimal   @default(0) @db.Decimal(14, 2)
+  fuelLitres            Decimal   @default(0) @db.Decimal(14, 2)
+  dieselPricePerLitre   Decimal   @default(0) @db.Decimal(14, 2)
+  fuelCost              Decimal   @default(0) @db.Decimal(14, 2)
+  otherExpenses         Decimal   @default(0) @db.Decimal(14, 2)
+
+  // Computed totals
+  totalTripCost         Decimal   @default(0) @db.Decimal(14, 2)
+  grossProfit           Decimal   @default(0) @db.Decimal(14, 2)
+
+  notes                 String?
+  createdBy             String
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  truck                 Truck     @relation(fields: [truckId], references: [id])
+  driver                Driver    @relation(fields: [driverId], references: [id])
+  customer              Customer? @relation(fields: [customerId], references: [id])
+  relatedOrder          Order?    @relation("TripRelatedOrder", fields: [relatedOrderId], references: [id])
+  createdByUser         User      @relation("TripCreatedBy", fields: [createdBy], references: [id])
+  expenses              TripExpense[]
+
+  @@unique([businessId, tripNumber])
+  @@index([businessId, tripDate])
+  @@index([truckId, tripDate])
+  @@index([driverId, tripDate])
+  @@index([status])
+  @@map("trips")
+}
+
+model TripExpense {
+  id           String   @id @default(uuid())
+  businessId   String
+  tripId       String?  // optional — some expenses are per-truck, not per-trip
+  truckId      String
+  type         String   // tyre | service | repair | other
+  description  String
+  amount       Decimal  @db.Decimal(14, 2)
+  expenseDate  DateTime
+  notes        String?
+  createdBy    String
+  createdAt    DateTime @default(now())
+
+  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  trip          Trip?    @relation(fields: [tripId], references: [id])
+  truck         Truck    @relation(fields: [truckId], references: [id])
+  createdByUser User     @relation("TripExpenseCreatedBy", fields: [createdBy], references: [id])
+
+  @@index([businessId, expenseDate])
+  @@index([truckId, expenseDate])
+  @@index([tripId])
+  @@map("trip_expenses")
 }
