@@ -120,9 +120,11 @@ const NAV: NavGroup[] = [
 
 export default function AppShellClient({
   user,
+  business,
   children,
 }: {
   user: { name: string; email: string };
+  business: { name: string; logoUrl: string | null; abbreviation: string | null };
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -206,7 +208,19 @@ export default function AppShellClient({
         }`}
       >
         <div className={styles.sidebarHeader}>
-          <div className={styles.brand}>ST ANTHONY</div>
+          <div className={styles.brand}>
+            {business.logoUrl ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={business.logoUrl} alt={business.name} />
+                {business.abbreviation && (
+                  <span className={styles.brandText}>{business.abbreviation}</span>
+                )}
+              </>
+            ) : (
+              business.name
+            )}
+          </div>
           {/* Desktop: collapse/expand toggle */}
           <button
             className={`${styles.toggleBtn} ${styles.desktopOnly}`}

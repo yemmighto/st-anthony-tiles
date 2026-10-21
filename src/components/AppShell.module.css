@@ -12,7 +12,7 @@
   width: 240px;
   height: 100vh;
   background: var(--color-primary);
-  color: white;
+  color: var(--color-primary-text);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -32,7 +32,7 @@
   gap: 8px;
   padding: 12px;
   height: 56px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-primary-text) 8%, transparent);
   flex-shrink: 0;
 }
 
@@ -42,6 +42,33 @@
   white-space: nowrap;
   opacity: 1;
   transition: opacity 0.15s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.brand img {
+  max-height: 28px;
+  max-width: 180px;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+  flex-shrink: 0;
+}
+
+.brandText {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-primary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sidebar.collapsed .brand {
@@ -51,9 +78,9 @@
 }
 
 .toggleBtn {
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--color-primary-text) 8%, transparent);
   border: none;
-  color: white;
+  color: var(--color-primary-text);
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -66,7 +93,7 @@
 }
 
 .toggleBtn:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: color-mix(in srgb, var(--color-primary-text) 18%, transparent);
 }
 
 /* ── Nav ───────────────────────────────────────── */
@@ -82,7 +109,7 @@
 }
 
 .nav::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: color-mix(in srgb, var(--color-primary-text) 15%, transparent);
   border-radius: 3px;
 }
 
@@ -99,7 +126,7 @@
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255, 255, 255, 0.45);
+  color: color-mix(in srgb, var(--color-primary-text) 45%, transparent);
   padding: 4px 12px;
   margin-bottom: 4px;
   white-space: nowrap;
@@ -121,7 +148,7 @@
   gap: 12px;
   padding: 9px 12px;
   border-radius: 8px;
-  color: rgba(255, 255, 255, 0.82);
+  color: color-mix(in srgb, var(--color-primary-text) 82%, transparent);
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
@@ -131,17 +158,17 @@
 }
 
 .navItem:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: white;
+  background: color-mix(in srgb, var(--color-primary-text) 8%, transparent);
+  color: var(--color-primary-text);
 }
 
 .navItemActive {
-  background: rgba(255, 255, 255, 0.16);
-  color: white;
+  background: color-mix(in srgb, var(--color-primary-text) 16%, transparent);
+  color: var(--color-primary-text);
 }
 
 .navItemActive:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--color-primary-text) 20%, transparent);
 }
 
 .navIcon {
@@ -181,7 +208,7 @@
 
 .topbar {
   height: 56px;
-  background: white;
+  background: var(--topbar-bg);
   border-bottom: 1px solid var(--color-border);
   display: flex;
   align-items: center;
@@ -207,7 +234,7 @@
 .userName {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--topbar-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -215,7 +242,8 @@
 
 .userEmail {
   font-size: 12px;
-  color: var(--color-text-muted);
+  color: var(--topbar-text);
+  opacity: 0.65;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -224,9 +252,9 @@
 .hamburger {
   display: none;
   background: transparent;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--topbar-text) 20%, transparent);
   border-radius: 8px;
-  color: var(--color-text);
+  color: var(--topbar-text);
   width: 36px;
   height: 36px;
   align-items: center;
@@ -236,7 +264,7 @@
 }
 
 .hamburger:hover {
-  background: var(--color-surface-alt);
+  background: color-mix(in srgb, var(--topbar-text) 8%, transparent);
 }
 
 .logout {
@@ -244,17 +272,17 @@
   align-items: center;
   gap: 6px;
   background: transparent;
-  border: 1px solid var(--color-border);
+  border: 1px solid color-mix(in srgb, var(--topbar-text) 20%, transparent);
   border-radius: var(--radius-md);
   padding: 6px 12px;
   font-size: 12px;
-  color: var(--color-text);
+  color: var(--topbar-text);
   cursor: pointer;
   transition: background 0.15s;
 }
 
 .logout:hover:not(:disabled) {
-  background: var(--color-surface-alt);
+  background: color-mix(in srgb, var(--topbar-text) 8%, transparent);
 }
 
 .logout:disabled {

@@ -5,17 +5,25 @@
 
 export function passwordResetEmail(params: {
   name: string;
+  businessName: string;
+  primaryColor?: string;
   resetUrl: string;
   expiresInMinutes?: number;
 }): { subject: string; html: string; text: string } {
-  const { name, resetUrl, expiresInMinutes = 60 } = params;
+  const {
+    name,
+    businessName,
+    primaryColor = "#0F3D5C",
+    resetUrl,
+    expiresInMinutes = 60,
+  } = params;
 
-  const subject = "Reset your ST ANTHONY ERP password";
+  const subject = `Reset your ${businessName} ERP password`;
 
   const text = [
     "Hello " + name + ",",
     "",
-    "Someone (hopefully you) requested a password reset for your ST ANTHONY BUILDERS EXIMPS COMPANY ERP account.",
+    "Someone (hopefully you) requested a password reset for your ${businessName} ERP account.",
     "",
     "To reset your password, click this link:",
     "",
@@ -23,7 +31,7 @@ export function passwordResetEmail(params: {
     "",
     "This link expires in " + expiresInMinutes + " minutes. If you did not request a password reset, you can safely ignore this email.",
     "",
-    "— ST ANTHONY BUILDERS EXIMPS COMPANY",
+    `— ${businessName}`,
   ].join("\n");
 
   const html = `<!DOCTYPE html>
@@ -40,7 +48,7 @@ export function passwordResetEmail(params: {
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;background:#FFFFFF;border-radius:16px;border:1px solid #E4E7EC;">
           <tr>
             <td style="padding:32px 32px 8px 32px;">
-              <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#0F3D5C;">ST ANTHONY BUILDERS EXIMPS COMPANY</div>
+              <div style="font-size:12px;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:${primaryColor};">${businessName}</div>
               <h1 style="margin:12px 0 0 0;font-size:22px;font-weight:700;color:#101828;">Reset your password</h1>
             </td>
           </tr>
@@ -56,7 +64,7 @@ export function passwordResetEmail(params: {
           </tr>
           <tr>
             <td align="center" style="padding:28px 32px 8px 32px;">
-              <a href="${resetUrl}" style="display:inline-block;background:#0F3D5C;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;">Reset password</a>
+              <a href="${resetUrl}" style="display:inline-block;background:${primaryColor};color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:600;font-size:14px;">Reset password</a>
             </td>
           </tr>
           <tr>
@@ -82,7 +90,7 @@ export function passwordResetEmail(params: {
           </tr>
         </table>
         <div style="max-width:520px;margin-top:16px;color:#98A2B3;font-size:11px;text-align:center;">
-          This email was sent automatically by ST ANTHONY BUILDERS EXIMPS COMPANY ERP.
+          This email was sent automatically by ${businessName} ERP.
         </div>
       </td>
     </tr>

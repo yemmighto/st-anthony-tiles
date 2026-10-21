@@ -65,8 +65,23 @@ export async function POST(req: NextRequest) {
         // Send email (best effort — never leak delivery failure to client)
         if (emailConfigured()) {
           try {
+            // Look up the business name so the email is branded per-tenant
+            const biz = await prisma.business.findUnique({
+              where: { id: user.businessId },
+              select: { name: true, settings: true },
+            });
+            const bizSettings =
+              biz?.settings && typeof biz.settings === "object"
+                ? (biz.settings as Record<string, unknown>)
+                : {};
+            const primaryColor =
+              typeof bizSettings.brandColor === "string" && bizSettings.brandColor
+                ? bizSettings.brandColor
+                : "#0F3D5C";
             const { subject, html, text } = passwordResetEmail({
               name: user.name,
+              businessName: biz?.name ?? "ERP",
+              primaryColor,
               resetUrl: result.resetUrl,
               expiresInMinutes: 60,
             });

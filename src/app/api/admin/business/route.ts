@@ -14,6 +14,17 @@ const settingsSchema = z
     email: z.string().email().optional().or(z.literal("")),
     website: z.string().optional(),
     logoUrl: z.string().url().optional().or(z.literal("")),
+    abbreviation: z.string().max(20).optional(),
+    brandColor: z
+      .string()
+      .regex(/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/, "Must be a hex colour like #0F3D5C")
+      .optional()
+      .or(z.literal("")),
+    topbarColor: z
+      .string()
+      .regex(/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/, "Must be a hex colour like #FFFFFF")
+      .optional()
+      .or(z.literal("")),
     receiptFooter: z.string().max(500).optional(),
     invoicePrefix: z.string().max(10).optional(),
     defaultTaxRate: z.coerce.number().min(0).max(100).optional(),

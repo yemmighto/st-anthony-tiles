@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import styles from "./settings.module.css";
+import { getContrastColor, isValidHex } from "@/lib/brand-colors";
+import { uploadProductImage } from "@/lib/image-utils";
 
 type Initial = {
   name: string;
@@ -13,6 +15,9 @@ type Initial = {
   email: string;
   website: string;
   logoUrl: string;
+  abbreviation: string;
+  brandColor: string;
+  topbarColor: string;
   receiptFooter: string;
   invoicePrefix: string;
   defaultTaxRate: number;
@@ -48,6 +53,9 @@ export default function SettingsClient({ initial }: { initial: Initial }) {
         email: form.email.trim(),
         website: form.website.trim(),
         logoUrl: form.logoUrl.trim(),
+        abbreviation: form.abbreviation.trim(),
+        brandColor: form.brandColor.trim(),
+        topbarColor: form.topbarColor.trim(),
         receiptFooter: form.receiptFooter.trim(),
         invoicePrefix: form.invoicePrefix.trim(),
         defaultTaxRate: Number(form.defaultTaxRate) || 0,
@@ -183,12 +191,59 @@ export default function SettingsClient({ initial }: { initial: Initial }) {
         </div>
 
         <div className={styles.field}>
-          <label className={styles.label}>Logo URL (optional)</label>
+          <label className={styles.label}>Business abbreviation (optional)</label>
           <input
             className={styles.input}
+            value={form.abbreviation}
+            onChange={(e) => update("abbreviation", e.target.value)}
+            placeholder="e.g. STA"
+            maxLength={20}
+          />
+          <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 4 }}>
+            Short text shown next to the logo in the sidebar. Leave blank to show only the logo.
+          </div>
+        </div>
+
+        <div className={styles.field}>
+          <label className={styles.label}>Business logo (optional)</label>
+          <LogoPicker
             value={form.logoUrl}
-            onChange={(e) => update("logoUrl", e.target.value)}
-            placeholder="https://…/logo.png"
+            onChange={(url) => update("logoUrl", url)}
+          />
+        </div>
+      </div>
+
+      {/* Appearance */}
+      <div className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>Appearance</h2>
+        </div>
+
+        <div className={styles.field}>
+          <label className={styles.label}>Brand color</label>
+          <ColorPicker
+            value={form.brandColor}
+            defaultValue="#0F3D5C"
+            onChange={(hex) => update("brandColor", hex)}
+            hint="Used on the sidebar, primary buttons, POS accents, invoice headers, and email templates. Text auto-flips between white and dark for readability."
+          />
+        </div>
+
+        <div className={styles.field}>
+          <label className={styles.label}>Topbar color</label>
+          <ColorPicker
+            value={form.topbarColor}
+            defaultValue="#FFFFFF"
+            onChange={(hex) => update("topbarColor", hex)}
+            hint="The bar at the top of every page. Default is white."
+          />
+        </div>
+
+        <div className={styles.field}>
+          <label className={styles.label}>Preview</label>
+          <BrandPreview
+            brandColor={form.brandColor || "#0F3D5C"}
+            topbarColor={form.topbarColor || "#FFFFFF"}
           />
         </div>
       </div>
@@ -285,6 +340,302 @@ export default function SettingsClient({ initial }: { initial: Initial }) {
         >
           {saving ? "Saving…" : "Save settings"}
         </button>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Logo picker (image upload)
+// ─────────────────────────────────────────────────
+function LogoPicker({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (url: string) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string>(value);
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    setUploading(true);
+    setPreview(URL.createObjectURL(file));
+    try {
+      const url = await uploadProductImage(file);
+      onChange(url);
+      setPreview(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed");
+      setPreview(value);
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function clear() {
+    onChange("");
+    setPreview("");
+  }
+
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+      <div
+        style={{
+          width: 100,
+          height: 100,
+          borderRadius: 10,
+          border: "1px solid var(--color-border)",
+          background: "var(--color-surface-alt)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          overflow: "hidden",
+          flexShrink: 0,
+          padding: 8,
+        }}
+      >
+        {preview ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={preview}
+            alt="Logo"
+            style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+          />
+        ) : (
+          <span style={{ fontSize: 11, color: "var(--color-text-muted)", textAlign: "center" }}>
+            No logo
+          </span>
+        )}
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <label
+            style={{
+              display: "inline-block",
+              padding: "6px 12px",
+              fontSize: 12,
+              fontWeight: 500,
+              border: "1px solid var(--color-border)",
+              borderRadius: 6,
+              cursor: uploading ? "not-allowed" : "pointer",
+              background: "white",
+              opacity: uploading ? 0.6 : 1,
+            }}
+          >
+            {uploading ? "Uploading…" : preview ? "Change" : "Upload logo"}
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleFile}
+              disabled={uploading}
+              style={{ display: "none" }}
+            />
+          </label>
+          {preview && !uploading && (
+            <button
+              type="button"
+              onClick={clear}
+              style={{
+                padding: "6px 12px",
+                fontSize: 12,
+                color: "var(--color-danger-fg)",
+                border: "1px solid var(--color-border)",
+                borderRadius: 6,
+                cursor: "pointer",
+                background: "white",
+              }}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+        <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 6 }}>
+          PNG or JPEG. Auto-resized. Recommended: square 400×400 with transparent background.
+        </div>
+        {error && (
+          <div style={{ fontSize: 11, color: "var(--color-danger-fg)", marginTop: 4 }}>
+            {error}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Color picker — native swatch + hex text input + reset
+// ─────────────────────────────────────────────────
+function ColorPicker({
+  value,
+  defaultValue,
+  onChange,
+  hint,
+}: {
+  value: string;
+  defaultValue: string;
+  onChange: (hex: string) => void;
+  hint?: string;
+}) {
+  const [textValue, setTextValue] = useState(value);
+
+  // Sync external changes (e.g. reset button)
+  useEffect(() => {
+    setTextValue(value);
+  }, [value]);
+
+  function handleTextChange(v: string) {
+    setTextValue(v);
+    const trimmed = v.trim();
+    if (isValidHex(trimmed)) {
+      onChange(trimmed);
+    }
+  }
+
+  function handleSwatchChange(hex: string) {
+    setTextValue(hex);
+    onChange(hex);
+  }
+
+  function handleReset() {
+    setTextValue("");
+    onChange("");
+  }
+
+  const effective = value || defaultValue;
+  const invalidText = textValue && !isValidHex(textValue);
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          type="color"
+          value={effective}
+          onChange={(e) => handleSwatchChange(e.target.value.toUpperCase())}
+          style={{
+            width: 48,
+            height: 40,
+            padding: 2,
+            border: "1px solid var(--color-border)",
+            borderRadius: 8,
+            cursor: "pointer",
+            background: "white",
+            flexShrink: 0,
+          }}
+          aria-label="Pick color"
+        />
+        <input
+          className={styles.input}
+          value={textValue}
+          onChange={(e) => handleTextChange(e.target.value)}
+          placeholder={defaultValue + " (default)"}
+          style={{
+            flex: 1,
+            minWidth: 140,
+            fontFamily: "ui-monospace, Menlo, monospace",
+            borderColor: invalidText ? "var(--color-danger-fg)" : undefined,
+          }}
+          maxLength={7}
+        />
+        <button
+          type="button"
+          onClick={handleReset}
+          style={{
+            padding: "8px 12px",
+            fontSize: 12,
+            color: "var(--color-text-muted)",
+            border: "1px solid var(--color-border)",
+            borderRadius: 8,
+            cursor: "pointer",
+            background: "white",
+            flexShrink: 0,
+          }}
+        >
+          Reset
+        </button>
+      </div>
+      {invalidText && (
+        <div style={{ fontSize: 11, color: "var(--color-danger-fg)", marginTop: 4 }}>
+          Invalid hex — use format #RRGGBB or #RGB
+        </div>
+      )}
+      {hint && !invalidText && (
+        <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 4 }}>
+          {hint}
+        </div>
+      )}
+    </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────
+// Brand preview — small mock of the sidebar + topbar
+// ─────────────────────────────────────────────────────────────────
+function BrandPreview({
+  brandColor,
+  topbarColor,
+}: {
+  brandColor: string;
+  topbarColor: string;
+}) {
+  const brandText = getContrastColor(brandColor);
+  const topbarText = getContrastColor(topbarColor);
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        gap: 0,
+        borderRadius: 10,
+        overflow: "hidden",
+        border: "1px solid var(--color-border)",
+        height: 88,
+      }}
+    >
+      <div
+        style={{
+          background: brandColor,
+          color: brandText,
+          width: 140,
+          padding: 12,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          fontSize: 11,
+          fontWeight: 600,
+        }}
+      >
+        <div style={{ opacity: 0.92 }}>Sidebar</div>
+        <div style={{ fontSize: 10, opacity: 0.7 }}>Nav item</div>
+      </div>
+      <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        <div
+          style={{
+            background: topbarColor,
+            color: topbarText,
+            padding: "8px 12px",
+            fontSize: 11,
+            fontWeight: 600,
+            borderBottom: "1px solid rgba(0,0,0,0.06)",
+          }}
+        >
+          Topbar
+        </div>
+        <div
+          style={{
+            background: "var(--color-surface-alt)",
+            padding: 12,
+            fontSize: 11,
+            color: "var(--color-text-muted)",
+            flex: 1,
+          }}
+        >
+          Content area
+        </div>
       </div>
     </div>
   );

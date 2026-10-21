@@ -39,13 +39,13 @@
   font-size: 13px;
   font-weight: 500;
   color: white;
-  background: #0F3D5C;
+  background: var(--color-primary);
   border: none;
   padding: 9px 16px;
   border-radius: 8px;
   cursor: pointer;
 }
-.printBtn:hover { background: #0B2E45; }
+.printBtn:hover { background: var(--color-primary-hover); }
 
 .doc {
   width: 100%;
@@ -65,7 +65,7 @@
   gap: 24px;
   margin-bottom: 24px;
   padding-bottom: 20px;
-  border-bottom: 2px solid #0F3D5C;
+  border-bottom: 2px solid var(--color-primary);
 }
 
 .businessBlock {
@@ -76,8 +76,12 @@
 .businessName {
   font-size: 20px;
   font-weight: 700;
-  color: #0F3D5C;
+  color: var(--color-primary);
   margin-bottom: 4px;
+}
+
+.docTitleBlock {
+  text-align: right;
 }
 
 .businessMeta {
@@ -93,7 +97,7 @@
 .docTitle {
   font-size: 22px;
   font-weight: 700;
-  color: #0F3D5C;
+  color: var(--color-primary);
   margin: 0 0 4px 0;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -206,7 +210,7 @@
 .totalRow.grand {
   font-size: 16px;
   font-weight: 700;
-  color: #0F3D5C;
+  color: var(--color-primary);
   padding-top: 12px;
   margin-top: 8px;
   border-top: 2px solid #E4E7EC;

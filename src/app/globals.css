@@ -1,6 +1,9 @@
 :root {
   /* colors */
   --color-primary: #0F3D5C;
+  --color-primary-text: #FFFFFF;
+  --topbar-bg: #FFFFFF;
+  --topbar-text: #101828;
   --color-primary-hover: #0B2E45;
   --color-accent: #C9772B;
   --color-surface: #FFFFFF;

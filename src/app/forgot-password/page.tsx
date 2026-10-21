@@ -46,7 +46,7 @@ function ForgotPasswordForm() {
   return (
     <main className={styles.page}>
       <div className={styles.card}>
-        <h1 className={styles.brand}>ST ANTHONY</h1>
+        <h1 className={styles.brand}>ERP</h1>
         <p className={styles.tagline}>Reset your password</p>
 
         {error && <div className={styles.error}>{error}</div>}

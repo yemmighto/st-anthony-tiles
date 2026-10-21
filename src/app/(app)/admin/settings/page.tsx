@@ -37,6 +37,12 @@ export default async function SettingsPage() {
         email: typeof settings.email === "string" ? settings.email : "",
         website: typeof settings.website === "string" ? settings.website : "",
         logoUrl: typeof settings.logoUrl === "string" ? settings.logoUrl : "",
+        abbreviation:
+          typeof settings.abbreviation === "string" ? settings.abbreviation : "",
+        brandColor:
+          typeof settings.brandColor === "string" ? settings.brandColor : "",
+        topbarColor:
+          typeof settings.topbarColor === "string" ? settings.topbarColor : "",
         receiptFooter:
           typeof settings.receiptFooter === "string" ? settings.receiptFooter : "",
         invoicePrefix:
