@@ -20,10 +20,17 @@ export default async function TripDetailPage({ params }: { params: Promise<{ id:
   });
   if (!trip) notFound();
 
+  const balanceDue = Number(trip.balanceDue);
+  const canRecordPayment =
+    ctx.permissions.has("services.trip.edit") && balanceDue > 0.01;
+  const canRecordExpense = ctx.permissions.has("services.expenses.record");
+
   return (
     <TripDetailClient
       canEdit={ctx.permissions.has("services.trip.edit")}
       canDelete={ctx.permissions.has("services.trip.edit") && trip.status !== "paid"}
+      canRecordPayment={canRecordPayment}
+      canRecordExpense={canRecordExpense}
       trip={{
         id: trip.id,
         tripNumber: trip.tripNumber,

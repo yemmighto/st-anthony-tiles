@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import styles from "../trips.module.css";
 import { formatNaira } from "@/lib/utils";
+import ExpenseModal from "../../expense-modal";
 
 type TripData = {
   id: string;
@@ -36,19 +38,31 @@ type TripData = {
   notes: string | null;
   createdBy: string;
   createdAt: string;
-  expenses: { id: string; type: string; description: string; amount: number; expenseDate: string }[];
+  expenses: {
+    id: string;
+    type: string;
+    description: string;
+    amount: number;
+    expenseDate: string;
+  }[];
 };
 
 export default function TripDetailClient({
   canEdit,
   canDelete,
+  canRecordPayment,
+  canRecordExpense,
   trip,
 }: {
   canEdit: boolean;
   canDelete: boolean;
+  canRecordPayment: boolean;
+  canRecordExpense: boolean;
   trip: TripData;
 }) {
   const router = useRouter();
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
 
   async function handleDelete() {
     if (!confirm(`Delete trip ${trip.tripNumber}? This cannot be undone.`)) return;
@@ -70,18 +84,27 @@ export default function TripDetailClient({
     return styles.badge;
   }
 
-  const dateStr = new Date(trip.tripDate).toLocaleDateString("en-NG", { dateStyle: "medium" });
+  const dateStr = new Date(trip.tripDate).toLocaleDateString("en-NG", {
+    dateStyle: "medium",
+  });
 
   return (
     <div className={styles.page}>
       <div className={styles.header}>
         <div>
-          <Link href="/admin/services/trips" className={styles.secondaryBtn} style={{ padding: "4px 10px", fontSize: 12 }}>
+          <Link
+            href="/admin/services/trips"
+            className={styles.secondaryBtn}
+            style={{ padding: "4px 10px", fontSize: 12 }}
+          >
             ← Back
           </Link>
           <h1 className={styles.title} style={{ marginTop: 12 }}>
             {trip.tripNumber}{" "}
-            <span className={statusBadgeClass(trip.status)} style={{ marginLeft: 8, verticalAlign: "middle" }}>
+            <span
+              className={statusBadgeClass(trip.status)}
+              style={{ marginLeft: 8, verticalAlign: "middle" }}
+            >
               {trip.status}
             </span>
           </h1>
@@ -91,13 +114,26 @@ export default function TripDetailClient({
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
+          {canRecordPayment && (
+            <button
+              className={styles.primaryBtn}
+              onClick={() => setPaymentModalOpen(true)}
+            >
+              Record payment
+            </button>
+          )}
           {canEdit && (
-            <Link href={`/admin/services/trips/${trip.id}/edit`} className={styles.secondaryBtn}>
+            <Link
+              href={`/admin/services/trips/${trip.id}/edit`}
+              className={styles.secondaryBtn}
+            >
               Edit
             </Link>
           )}
           {canDelete && (
-            <button className={styles.dangerBtn} onClick={handleDelete}>Delete</button>
+            <button className={styles.dangerBtn} onClick={handleDelete}>
+              Delete
+            </button>
           )}
         </div>
       </div>
@@ -114,13 +150,21 @@ export default function TripDetailClient({
           </div>
           <div className={styles.kpi}>
             <div className={styles.kpiLabel}>Gross profit</div>
-            <div className={`${styles.kpiValue} ${trip.grossProfit >= 0 ? styles.profitPos : styles.profitNeg}`}>
+            <div
+              className={`${styles.kpiValue} ${
+                trip.grossProfit >= 0 ? styles.profitPos : styles.profitNeg
+              }`}
+            >
               {formatNaira(trip.grossProfit)}
             </div>
           </div>
           <div className={styles.kpi}>
             <div className={styles.kpiLabel}>Balance due</div>
-            <div className={`${styles.kpiValue} ${trip.balanceDue > 0.001 ? styles.profitNeg : styles.profitPos}`}>
+            <div
+              className={`${styles.kpiValue} ${
+                trip.balanceDue > 0.001 ? styles.profitNeg : styles.profitPos
+              }`}
+            >
               {formatNaira(trip.balanceDue)}
             </div>
           </div>
@@ -135,24 +179,23 @@ export default function TripDetailClient({
           <div>
             <div className={styles.kpiLabel}>Truck</div>
             <div>
-              <span className={styles.code}>{trip.truck.serialCode}</span>
-              {trip.truck.plateNumber && <span className={styles.muted}> · {trip.truck.plateNumber}</span>}
+              <Link
+                href={`/admin/services/trucks/${trip.truck.id}`}
+                className={styles.link}
+              >
+                {trip.truck.serialCode}
+              </Link>
+              {trip.truck.plateNumber && (
+                <span className={styles.muted}> · {trip.truck.plateNumber}</span>
+              )}
             </div>
           </div>
           <div>
             <div className={styles.kpiLabel}>Driver</div>
             <div>{trip.driver.name}</div>
-            {trip.driver.phone && <div className={styles.muted}>{trip.driver.phone}</div>}
-          </div>
-          <div>
-            <div className={styles.kpiLabel}>Customer</div>
-            <div>{trip.customerName || "—"}</div>
-            {trip.customerPhone && <div className={styles.muted}>{trip.customerPhone}</div>}
-          </div>
-          <div>
-            <div className={styles.kpiLabel}>Load</div>
-            <div>{trip.loadDescription || "—"}</div>
-            {trip.loadWeightTons && <div className={styles.muted}>{trip.loadWeightTons} tons</div>}
+            {trip.driver.phone && (
+              <div className={styles.muted}>{trip.driver.phone}</div>
+            )}
           </div>
           <div>
             <div className={styles.kpiLabel}>Distance</div>
@@ -162,18 +205,35 @@ export default function TripDetailClient({
             <div className={styles.kpiLabel}>Recorded by</div>
             <div>{trip.createdBy}</div>
             <div className={styles.muted}>
-              {new Date(trip.createdAt).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}
+              {new Date(trip.createdAt).toLocaleString("en-NG", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
             </div>
           </div>
         </div>
         {trip.relatedOrder && (
-          <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--color-border)" }}>
+          <div
+            style={{
+              marginTop: 16,
+              paddingTop: 16,
+              borderTop: "1px solid var(--color-border)",
+            }}
+          >
             <div className={styles.kpiLabel}>Related order</div>
-            <Link href={`/orders/${trip.relatedOrder.id}`} className={styles.link}>{trip.relatedOrder.orderNumber}</Link>
+            <Link href={`/orders/${trip.relatedOrder.id}`} className={styles.link}>
+              {trip.relatedOrder.orderNumber}
+            </Link>
           </div>
         )}
         {trip.notes && (
-          <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--color-border)" }}>
+          <div
+            style={{
+              marginTop: 16,
+              paddingTop: 16,
+              borderTop: "1px solid var(--color-border)",
+            }}
+          >
             <div className={styles.kpiLabel}>Notes</div>
             <div style={{ whiteSpace: "pre-wrap" }}>{trip.notes}</div>
           </div>
@@ -196,12 +256,22 @@ export default function TripDetailClient({
             </tr>
             <tr>
               <td className={styles.labelCell}>Balance due</td>
-              <td className={styles.valueCell} style={{ color: trip.balanceDue > 0.001 ? "var(--color-danger-fg)" : "var(--color-success-fg)" }}>
+              <td
+                className={styles.valueCell}
+                style={{
+                  color:
+                    trip.balanceDue > 0.001
+                      ? "var(--color-danger-fg)"
+                      : "var(--color-success-fg)",
+                }}
+              >
                 {formatNaira(trip.balanceDue)}
               </td>
             </tr>
             <tr className={styles.total}>
-              <td colSpan={2} style={{ paddingTop: 16 }}>Costs</td>
+              <td colSpan={2} style={{ paddingTop: 16 }}>
+                Costs
+              </td>
             </tr>
             <tr>
               <td className={styles.labelCell}>Driver salary</td>
@@ -216,7 +286,9 @@ export default function TripDetailClient({
               <td className={styles.valueCell}>−{formatNaira(trip.managerFee)}</td>
             </tr>
             <tr>
-              <td className={styles.labelCell}>Fuel ({trip.fuelLitres}L × {formatNaira(trip.dieselPricePerLitre)}/L)</td>
+              <td className={styles.labelCell}>
+                Fuel ({trip.fuelLitres}L × {formatNaira(trip.dieselPricePerLitre)}/L)
+              </td>
               <td className={styles.valueCell}>−{formatNaira(trip.fuelCost)}</td>
             </tr>
             <tr>
@@ -228,10 +300,25 @@ export default function TripDetailClient({
               <td className={styles.valueCell}>−{formatNaira(trip.totalTripCost)}</td>
             </tr>
             <tr className={styles.grand}>
-              <td style={{ color: trip.grossProfit >= 0 ? "var(--color-success-fg)" : "var(--color-danger-fg)" }}>
+              <td
+                style={{
+                  color:
+                    trip.grossProfit >= 0
+                      ? "var(--color-success-fg)"
+                      : "var(--color-danger-fg)",
+                }}
+              >
                 Gross profit
               </td>
-              <td className={styles.valueCell} style={{ color: trip.grossProfit >= 0 ? "var(--color-success-fg)" : "var(--color-danger-fg)" }}>
+              <td
+                className={styles.valueCell}
+                style={{
+                  color:
+                    trip.grossProfit >= 0
+                      ? "var(--color-success-fg)"
+                      : "var(--color-danger-fg)",
+                }}
+              >
                 {formatNaira(trip.grossProfit)}
               </td>
             </tr>
@@ -241,12 +328,22 @@ export default function TripDetailClient({
 
       <div className={styles.card}>
         <div className={styles.cardHeader}>
-          <h2 className={styles.cardTitle}>Truck expenses (tyres, services)</h2>
+          <h2 className={styles.cardTitle}>
+            Truck expenses — tyres, services ({trip.expenses.length})
+          </h2>
+          {canRecordExpense && (
+            <button
+              className={styles.secondaryBtn}
+              onClick={() => setExpenseModalOpen(true)}
+            >
+              + Add expense
+            </button>
+          )}
         </div>
         {trip.expenses.length === 0 ? (
           <div className={styles.muted}>
-            No truck expenses recorded for this trip. Truck expenses are recorded separately
-            (coming in S4 — from the truck detail page).
+            No truck expenses linked to this trip yet.
+            {canRecordExpense && " Click “+ Add expense” to record one."}
           </div>
         ) : (
           <table className={styles.table}>
@@ -262,7 +359,9 @@ export default function TripDetailClient({
               {trip.expenses.map((e) => (
                 <tr key={e.id}>
                   <td className={styles.muted}>
-                    {new Date(e.expenseDate).toLocaleDateString("en-NG", { dateStyle: "medium" })}
+                    {new Date(e.expenseDate).toLocaleDateString("en-NG", {
+                      dateStyle: "medium",
+                    })}
                   </td>
                   <td style={{ textTransform: "capitalize" }}>{e.type}</td>
                   <td>{e.description}</td>
@@ -272,6 +371,149 @@ export default function TripDetailClient({
             </tbody>
           </table>
         )}
+      </div>
+
+      {paymentModalOpen && (
+        <PaymentModal
+          tripId={trip.id}
+          tripNumber={trip.tripNumber}
+          balanceDue={trip.balanceDue}
+          onClose={() => setPaymentModalOpen(false)}
+          onSaved={() => {
+            setPaymentModalOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {expenseModalOpen && (
+        <ExpenseModal
+          truckId={trip.truck.id}
+          fixedTripId={trip.id}
+          onClose={() => setExpenseModalOpen(false)}
+          onSaved={() => {
+            setExpenseModalOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────
+// Payment modal — inline since only used here
+// ─────────────────────────────────────────────────
+function PaymentModal({
+  tripId,
+  tripNumber,
+  balanceDue,
+  onClose,
+  onSaved,
+}: {
+  tripId: string;
+  tripNumber: string;
+  balanceDue: number;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [amount, setAmount] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const parsed = Number(amount) || 0;
+  const after = balanceDue - parsed;
+  const willBeFullyPaid = parsed > 0 && Math.abs(after) < 0.01;
+  const overpay = parsed > balanceDue + 0.01;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+
+    try {
+      const res = await fetch(`/api/trips/${tripId}/payment`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: parsed }),
+      });
+      const json = await res.json();
+      setSaving(false);
+      if (!res.ok) {
+        setError(json?.error?.message || "Failed to record payment");
+        return;
+      }
+      onSaved();
+    } catch {
+      setSaving(false);
+      setError("Network error. Try again.");
+    }
+  }
+
+  return (
+    <div
+      className={styles.overlay}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className={styles.modal}>
+        <h2 className={styles.modalTitle}>Record payment · {tripNumber}</h2>
+        {error && <div className={styles.error}>{error}</div>}
+        <form onSubmit={submit}>
+          <div className={styles.field}>
+            <label className={styles.label}>Outstanding balance</label>
+            <div style={{ fontSize: 20, fontWeight: 600 }}>
+              {formatNaira(balanceDue)}
+            </div>
+          </div>
+
+          <div className={styles.field}>
+            <label className={styles.label}>Payment amount (₦) *</label>
+            <input
+              className={styles.input}
+              type="number"
+              step="0.01"
+              min="0.01"
+              max={balanceDue.toFixed(2)}
+              required
+              autoFocus
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
+            {parsed > 0 && !overpay && (
+              <div className={styles.hint}>
+                {willBeFullyPaid ? (
+                  <span style={{ color: "var(--color-success-fg)" }}>
+                    ✓ Fully paid after this payment
+                  </span>
+                ) : (
+                  <>After payment: {formatNaira(after)} outstanding</>
+                )}
+              </div>
+            )}
+            {overpay && (
+              <div className={styles.hint} style={{ color: "var(--color-danger-fg)" }}>
+                Amount exceeds outstanding balance
+              </div>
+            )}
+          </div>
+
+          <div className={styles.formActions}>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className={styles.primaryBtn}
+              disabled={saving || parsed <= 0 || overpay}
+            >
+              {saving ? "Recording…" : "Record payment"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

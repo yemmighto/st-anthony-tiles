@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import styles from "../services.module.css";
@@ -129,7 +130,9 @@ export default function TrucksClient({
             {filtered.map((t) => (
               <tr key={t.id}>
                 <td>
-                  <span className={styles.code}>{t.serialCode}</span>
+                  <Link href={`/admin/services/trucks/${t.id}`} className={styles.link}>
+                    <span className={styles.code}>{t.serialCode}</span>
+                  </Link>
                 </td>
                 <td>{t.plateNumber || "—"}</td>
                 <td>

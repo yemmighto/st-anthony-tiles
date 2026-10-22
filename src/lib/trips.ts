@@ -310,3 +310,71 @@ export async function deleteTrip(
   await tx.trip.delete({ where: { id: params.tripId } });
   return { tripNumber: existing.tripNumber };
 }
+
+// ─────────────────────────────────────────────────
+// RECORD PAYMENT
+// Appends to paidAmount, recomputes balanceDue,
+// auto-promotes to "paid" when balance = 0.
+// Rejects overpayment.
+// ─────────────────────────────────────────────────
+export type RecordPaymentParams = {
+  businessId: string;
+  tripId: string;
+  amount: number;
+};
+
+export type RecordPaymentResult = {
+  newPaidAmount: number;
+  balanceDue: number;
+  status: string;
+};
+
+export async function recordTripPayment(
+  tx: Prisma.TransactionClient,
+  params: RecordPaymentParams
+): Promise<RecordPaymentResult> {
+  if (params.amount <= 0) {
+    throw new TripError("Payment amount must be greater than zero");
+  }
+
+  const trip = await tx.trip.findFirst({
+    where: { id: params.tripId, businessId: params.businessId },
+  });
+  if (!trip) throw new TripError("Trip not found", 404);
+
+  const customerCharge = Number(trip.customerCharge);
+  const currentPaid = Number(trip.paidAmount);
+  const currentBalance = round2(customerCharge - currentPaid);
+
+  if (currentBalance <= 0.01) {
+    throw new TripError("This trip is already fully paid", 409);
+  }
+  if (params.amount > currentBalance + 0.01) {
+    throw new TripError(
+      `Payment exceeds outstanding balance. Outstanding: ${currentBalance.toFixed(2)}`
+    );
+  }
+
+  const newPaidAmount = round2(currentPaid + params.amount);
+  const newBalance = round2(customerCharge - newPaidAmount);
+  const fullyPaid = newBalance <= 0.01;
+
+  const newStatus = fullyPaid ? "paid" : trip.status;
+  const newPaidAt = fullyPaid ? new Date() : trip.paidAt;
+
+  await tx.trip.update({
+    where: { id: params.tripId },
+    data: {
+      paidAmount: dec(newPaidAmount),
+      balanceDue: dec(newBalance),
+      status: newStatus,
+      paidAt: newPaidAt,
+    },
+  });
+
+  return {
+    newPaidAmount,
+    balanceDue: newBalance,
+    status: newStatus,
+  };
+}
