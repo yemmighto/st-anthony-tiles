@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "../login/login.module.css";
+import PasswordInput from "@/components/PasswordInput";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -80,29 +81,26 @@ function ResetPasswordForm() {
           <form className={styles.form} onSubmit={onSubmit}>
             <div className={styles.field}>
               <label className={styles.label} htmlFor="password">New password</label>
-              <input
+              <PasswordInput
                 id="password"
                 className={styles.input}
-                type="password"
                 required
                 autoComplete="new-password"
-                minLength={6}
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onChange={setPassword}
                 placeholder="At least 6 characters"
               />
             </div>
 
             <div className={styles.field}>
               <label className={styles.label} htmlFor="confirm">Confirm password</label>
-              <input
+              <PasswordInput
                 id="confirm"
                 className={styles.input}
-                type="password"
                 required
                 autoComplete="new-password"
                 value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
+                onChange={setConfirm}
               />
             </div>
 

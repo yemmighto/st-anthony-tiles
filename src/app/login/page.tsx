@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import styles from "./login.module.css";
+import PasswordInput from "@/components/PasswordInput";
 
 function LoginForm() {
   const router = useRouter();
@@ -105,14 +106,13 @@ function LoginForm() {
 
           <div className={styles.field}>
             <label className={styles.label} htmlFor="password">Password</label>
-            <input
+            <PasswordInput
               id="password"
               className={styles.input}
-              type="password"
               autoComplete="current-password"
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
               placeholder="••••••••"
             />
           </div>

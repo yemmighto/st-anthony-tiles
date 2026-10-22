@@ -98,6 +98,7 @@ const NAV: NavGroup[] = [
       { href: "/admin/services/trips", label: "Trips", icon: Receipt },
       { href: "/admin/services/trucks", label: "Trucks", icon: Truck },
       { href: "/admin/services/drivers", label: "Drivers", icon: Users },
+      { href: "/admin/services/reports", label: "Reports", icon: BarChart3 },
     ],
   },
   {
