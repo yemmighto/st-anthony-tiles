@@ -105,9 +105,12 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // In development (or when DEV_SHOW_RESET_LINK is not "false"),
-    // also return the reset URL so devs can test without an inbox.
-    const showLink = process.env.DEV_SHOW_RESET_LINK !== "false";
+    // SECURITY: never leak the reset token in production.
+    // Only expose it in development, and even there only when
+    // DEV_SHOW_RESET_LINK is not explicitly "false".
+    const isProd = process.env.NODE_ENV === "production";
+    const showLink =
+      !isProd && process.env.DEV_SHOW_RESET_LINK !== "false";
 
     return NextResponse.json({
       data: {
