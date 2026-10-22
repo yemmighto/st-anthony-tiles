@@ -31,39 +31,39 @@ model Business {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  locations           Location[]
-  users               User[]
-  roles               Role[]
-  categories          ProductCategory[]
-  brands              Brand[]
-  products            Product[]
-  customers           Customer[]
-  sales               Sale[]
-  suppliers           Supplier[]
-  purchaseOrders      PurchaseOrder[]
-  goodsReceipts       GoodsReceipt[]
-  supplierPayments    SupplierPayment[]
-  auditLogs           AuditLog[]
-  orders              Order[]
-  trucks              Truck[]
-  drivers             Driver[]
-  trips               Trip[]
-  tripExpenses        TripExpense[]
+  locations               Location[]
+  users                   User[]
+  roles                   Role[]
+  categories              ProductCategory[]
+  brands                  Brand[]
+  products                Product[]
+  customers               Customer[]
+  sales                   Sale[]
+  suppliers               Supplier[]
+  purchaseOrders          PurchaseOrder[]
+  goodsReceipts           GoodsReceipt[]
+  supplierPayments        SupplierPayment[]
+  auditLogs               AuditLog[]
+  orders                  Order[]
+  trucks                  Truck[]
+  drivers                 Driver[]
+  trips                   Trip[]
+  tripExpenses            TripExpense[]
   customerOpeningBalances CustomerOpeningBalance[]
   supplierOpeningBalances SupplierOpeningBalance[]
-  transferSeq         Int                  @default(0)
-  transfers           StockTransfer[]
-  expenses            Expense[]
-  expenseCategories   ExpenseCategory[]
-  cashierShifts       CashierShift[]
-  returns             Return[]
-  customerCreditNotes CustomerCreditNote[]
-  stockCounts         StockCount[]
-  notifications       Notification[]
-  passwordResetTokens PasswordResetToken[]
-  supplierReturns     SupplierReturn[]
-  supplierCreditNotes SupplierCreditNote[]
-  salesReversals      SalesReversal[]
+  transferSeq             Int                      @default(0)
+  transfers               StockTransfer[]
+  expenses                Expense[]
+  expenseCategories       ExpenseCategory[]
+  cashierShifts           CashierShift[]
+  returns                 Return[]
+  customerCreditNotes     CustomerCreditNote[]
+  stockCounts             StockCount[]
+  notifications           Notification[]
+  passwordResetTokens     PasswordResetToken[]
+  supplierReturns         SupplierReturn[]
+  supplierCreditNotes     SupplierCreditNote[]
+  salesReversals          SalesReversal[]
 
   @@map("businesses")
 }
@@ -112,41 +112,41 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  business                 Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  userRoles                UserRole[]
-  locationAccess           UserLocationAccess[]
-  auditLogs                AuditLog[]
-  stockMovements           StockMovement[]
-  sales                    Sale[]               @relation("SaleCashier")
-  customerPaymentsReceived CustomerPayment[]    @relation("CustomerPaymentReceivedBy")
-  purchaseOrdersCreated    PurchaseOrder[]      @relation("PurchaseOrderCreatedBy")
-  purchaseOrdersApproved   PurchaseOrder[]      @relation("PurchaseOrderApprovedBy")
-  goodsReceipts            GoodsReceipt[]       @relation("GoodsReceiptReceivedBy")
-  supplierPayments         SupplierPayment[]    @relation("SupplierPaymentPaidBy")
-  transfersRequested       StockTransfer[]      @relation("TransferRequestedBy")
-  transfersApproved        StockTransfer[]      @relation("TransferApprovedBy")
-  transfersDispatched      StockTransfer[]      @relation("TransferDispatchedBy")
-  transfersReceived        StockTransfer[]      @relation("TransferReceivedBy")
-  transferReceipts         TransferReceipt[]
-  expensesRecorded         Expense[]            @relation("ExpenseRecordedBy")
-  expensesApproved         Expense[]            @relation("ExpenseApprovedBy")
+  business                       Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userRoles                      UserRole[]
+  locationAccess                 UserLocationAccess[]
+  auditLogs                      AuditLog[]
+  stockMovements                 StockMovement[]
+  sales                          Sale[]                   @relation("SaleCashier")
+  customerPaymentsReceived       CustomerPayment[]        @relation("CustomerPaymentReceivedBy")
+  purchaseOrdersCreated          PurchaseOrder[]          @relation("PurchaseOrderCreatedBy")
+  purchaseOrdersApproved         PurchaseOrder[]          @relation("PurchaseOrderApprovedBy")
+  goodsReceipts                  GoodsReceipt[]           @relation("GoodsReceiptReceivedBy")
+  supplierPayments               SupplierPayment[]        @relation("SupplierPaymentPaidBy")
+  transfersRequested             StockTransfer[]          @relation("TransferRequestedBy")
+  transfersApproved              StockTransfer[]          @relation("TransferApprovedBy")
+  transfersDispatched            StockTransfer[]          @relation("TransferDispatchedBy")
+  transfersReceived              StockTransfer[]          @relation("TransferReceivedBy")
+  transferReceipts               TransferReceipt[]
+  expensesRecorded               Expense[]                @relation("ExpenseRecordedBy")
+  expensesApproved               Expense[]                @relation("ExpenseApprovedBy")
   customerOpeningBalancesCreated CustomerOpeningBalance[] @relation("CustomerOpeningBalanceCreatedBy")
   supplierOpeningBalancesCreated SupplierOpeningBalance[] @relation("SupplierOpeningBalanceCreatedBy")
-  ordersCreated          Order[]  @relation("OrderCreatedBy")
-  tripsCreated           Trip[]   @relation("TripCreatedBy")
-  tripExpensesCreated    TripExpense[] @relation("TripExpenseCreatedBy")
-  orderDeliveriesRecorded OrderDelivery[] @relation("OrderDeliveryRecordedBy")
-  shiftsAsCashier          CashierShift[]       @relation("ShiftCashier")
-  shiftsReviewed           CashierShift[]       @relation("ShiftReviewedBy")
-  returnsCreated           Return[]             @relation("ReturnCreatedBy")
-  returnsCompleted         Return[]             @relation("ReturnCompletedBy")
-  stockCountsCreated       StockCount[]         @relation("StockCountCreatedBy")
-  stockCountsApproved      StockCount[]         @relation("StockCountApprovedBy")
-  notifications            Notification[]
-  passwordResetTokens      PasswordResetToken[]
-  supplierReturnsCreated   SupplierReturn[]     @relation("SupplierReturnCreatedBy")
-  supplierReturnsCompleted SupplierReturn[]     @relation("SupplierReturnCompletedBy")
-  salesReversals           SalesReversal[]
+  ordersCreated                  Order[]                  @relation("OrderCreatedBy")
+  tripsCreated                   Trip[]                   @relation("TripCreatedBy")
+  tripExpensesCreated            TripExpense[]            @relation("TripExpenseCreatedBy")
+  orderDeliveriesRecorded        OrderDelivery[]          @relation("OrderDeliveryRecordedBy")
+  shiftsAsCashier                CashierShift[]           @relation("ShiftCashier")
+  shiftsReviewed                 CashierShift[]           @relation("ShiftReviewedBy")
+  returnsCreated                 Return[]                 @relation("ReturnCreatedBy")
+  returnsCompleted               Return[]                 @relation("ReturnCompletedBy")
+  stockCountsCreated             StockCount[]             @relation("StockCountCreatedBy")
+  stockCountsApproved            StockCount[]             @relation("StockCountApprovedBy")
+  notifications                  Notification[]
+  passwordResetTokens            PasswordResetToken[]
+  supplierReturnsCreated         SupplierReturn[]         @relation("SupplierReturnCreatedBy")
+  supplierReturnsCompleted       SupplierReturn[]         @relation("SupplierReturnCompletedBy")
+  salesReversals                 SalesReversal[]
 
   @@map("users")
 }
@@ -315,26 +315,26 @@ model UnitConversion {
 // ─────────────────────────────────────────────────
 
 model Customer {
-  id          String   @id @default(uuid())
-  businessId  String
-  name        String
-  phone       String?
-  email       String?
-  address     String?
-  creditLimit Decimal? @db.Decimal(14, 2)
+  id                String   @id @default(uuid())
+  businessId        String
+  name              String
+  phone             String?
+  email             String?
+  address           String?
+  creditLimit       Decimal? @db.Decimal(14, 2)
   unallocatedCredit Decimal  @default(0) @db.Decimal(14, 2)
-  status      String   @default("active")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  status            String   @default("active")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  business    Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  sales       Sale[]
-  payments    CustomerPayment[]
-  returns     Return[]
-  creditNotes CustomerCreditNote[]
+  business        Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  sales           Sale[]
+  payments        CustomerPayment[]
+  returns         Return[]
+  creditNotes     CustomerCreditNote[]
   openingBalances CustomerOpeningBalance[]
-  orders      Order[]
-  trips       Trip[]
+  orders          Order[]
+  trips           Trip[]
 
   @@index([businessId, name])
   @@map("customers")
@@ -350,7 +350,7 @@ model Sale {
   locationId    String
   customerId    String?
   cashierId     String
-  invoiceNumber String   @unique
+  invoiceNumber String
   status        String   @default("finalized") // finalized | reversed
   subtotal      Decimal  @db.Decimal(14, 2)
   discountTotal Decimal  @default(0) @db.Decimal(14, 2)
@@ -363,7 +363,6 @@ model Sale {
   finalizedAt   DateTime @default(now())
   orderId       String?
 
-
   business           Business                    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   location           Location                    @relation(fields: [locationId], references: [id])
   customer           Customer?                   @relation(fields: [customerId], references: [id])
@@ -373,9 +372,10 @@ model Sale {
   paymentAllocations CustomerPaymentAllocation[]
   returns            Return[]
   reversal           SalesReversal?
+  order              Order?                      @relation(fields: [orderId], references: [id])
 
+  @@unique([businessId, invoiceNumber])
   @@index([businessId, createdAt])
-  order         Order?   @relation(fields: [orderId], references: [id])
   @@index([locationId, createdAt])
   @@index([customerId])
   @@map("sales")
@@ -514,14 +514,13 @@ model CustomerPayment {
   createdAt  DateTime @default(now())
   orderId    String?
 
-
   customer       Customer                    @relation(fields: [customerId], references: [id], onDelete: Cascade)
   receivedByUser User                        @relation("CustomerPaymentReceivedBy", fields: [receivedBy], references: [id])
   allocations    CustomerPaymentAllocation[]
+  order          Order?                      @relation(fields: [orderId], references: [id])
 
   @@index([businessId, createdAt])
   @@index([customerId, createdAt])
-  order      Order?                      @relation(fields: [orderId], references: [id])
   @@map("customer_payments")
 }
 
@@ -544,27 +543,27 @@ model CustomerPaymentAllocation {
 }
 
 model Supplier {
-  id            String   @id @default(uuid())
-  businessId    String
-  name          String
-  contactPerson String?
-  phone         String?
-  email         String?
-  address       String?
-  paymentTerms  String?
+  id                String   @id @default(uuid())
+  businessId        String
+  name              String
+  contactPerson     String?
+  phone             String?
+  email             String?
+  address           String?
+  paymentTerms      String?
   unallocatedCredit Decimal  @default(0) @db.Decimal(14, 2)
-  notes         String?
-  status        String   @default("active")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  notes             String?
+  status            String   @default("active")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  business         Business             @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business         Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
   purchaseOrders   PurchaseOrder[]
   goodsReceipts    GoodsReceipt[]
   supplierPayments SupplierPayment[]
   returns          SupplierReturn[]
   creditNotes      SupplierCreditNote[]
-  openingBalances SupplierOpeningBalance[]
+  openingBalances  SupplierOpeningBalance[]
 
   @@index([businessId, name])
   @@map("suppliers")
@@ -577,7 +576,7 @@ model PurchaseOrder {
   destinationLocationId String?
   shippingAddress       String?
   shippingState         String?
-  orderNumber           String    @unique
+  orderNumber           String
   status                String    @default("draft") // draft | approved | partially_received | received | cancelled
   notes                 String?
   createdBy             String
@@ -585,8 +584,7 @@ model PurchaseOrder {
   approvedAt            DateTime?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
-  orderId       String?
-
+  orderId               String?
 
   business            Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier            Supplier            @relation(fields: [supplierId], references: [id])
@@ -595,9 +593,10 @@ model PurchaseOrder {
   approvedByUser      User?               @relation("PurchaseOrderApprovedBy", fields: [approvedBy], references: [id])
   lines               PurchaseOrderLine[]
   goodsReceipts       GoodsReceipt[]
-  order             Order?                @relation(fields: [orderId], references: [id])
-  orderPurchaseLinks OrderPurchaseLink[]
+  order               Order?              @relation(fields: [orderId], references: [id])
+  orderPurchaseLinks  OrderPurchaseLink[]
 
+  @@unique([businessId, orderNumber])
   @@index([businessId, status])
   @@index([supplierId])
   @@map("purchase_orders")
@@ -611,9 +610,9 @@ model PurchaseOrderLine {
   unitCost         Decimal @db.Decimal(14, 2)
   notes            String?
 
-  purchaseOrder  PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
-  productVariant ProductVariant     @relation(fields: [productVariantId], references: [id])
-  receiptLines   GoodsReceiptLine[]
+  purchaseOrder      PurchaseOrder       @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  productVariant     ProductVariant      @relation(fields: [productVariantId], references: [id])
+  receiptLines       GoodsReceiptLine[]
   orderPurchaseLinks OrderPurchaseLink[]
 
   @@index([purchaseOrderId])
@@ -626,7 +625,7 @@ model GoodsReceipt {
   purchaseOrderId String
   supplierId      String
   locationId      String
-  receiptNumber   String    @unique
+  receiptNumber   String
   status          String    @default("pending") // pending | confirmed | cancelled
   receivedBy      String
   receivedAt      DateTime  @default(now())
@@ -648,6 +647,7 @@ model GoodsReceipt {
   allocations     SupplierPaymentAllocation[]
   supplierReturns SupplierReturn[]
 
+  @@unique([businessId, receiptNumber])
   @@index([businessId, status])
   @@index([purchaseOrderId])
   @@index([supplierId])
@@ -686,15 +686,14 @@ model SupplierPayment {
   createdAt  DateTime @default(now())
   orderId    String?
 
-
   business    Business                    @relation(fields: [businessId], references: [id], onDelete: Cascade)
   supplier    Supplier                    @relation(fields: [supplierId], references: [id], onDelete: Cascade)
   paidByUser  User                        @relation("SupplierPaymentPaidBy", fields: [paidBy], references: [id])
   allocations SupplierPaymentAllocation[]
+  order       Order?                      @relation(fields: [orderId], references: [id])
 
   @@index([businessId, createdAt])
   @@index([supplierId, createdAt])
-  order      Order?                      @relation(fields: [orderId], references: [id])
   @@map("supplier_payments")
 }
 
@@ -719,7 +718,7 @@ model SupplierPaymentAllocation {
 model StockTransfer {
   id                    String    @id @default(uuid())
   businessId            String
-  transferNumber        String    @unique
+  transferNumber        String
   sourceLocationId      String
   destinationLocationId String
   status                String    @default("draft") // draft | approved | dispatched | partially_received | received | cancelled | discrepancy
@@ -744,6 +743,7 @@ model StockTransfer {
   lines               StockTransferLine[]
   receipts            TransferReceipt[]
 
+  @@unique([businessId, transferNumber])
   @@index([businessId, status])
   @@index([sourceLocationId])
   @@index([destinationLocationId])
@@ -818,7 +818,7 @@ model Expense {
   businessId       String
   locationId       String?
   categoryId       String
-  reference        String    @unique
+  reference        String
   amount           Decimal   @db.Decimal(14, 2)
   currency         String    @default("NGN")
   description      String
@@ -833,9 +833,8 @@ model Expense {
   approvalNotes    String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
-  orderId       String?
-  order         Order?   @relation(fields: [orderId], references: [id])
-
+  orderId          String?
+  order            Order?    @relation(fields: [orderId], references: [id])
 
   business       Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
   location       Location?       @relation(fields: [locationId], references: [id])
@@ -843,6 +842,7 @@ model Expense {
   recordedByUser User            @relation("ExpenseRecordedBy", fields: [recordedBy], references: [id])
   approvedByUser User?           @relation("ExpenseApprovedBy", fields: [approvedBy], references: [id])
 
+  @@unique([businessId, reference])
   @@index([businessId, expenseDate])
   @@index([locationId, expenseDate])
   @@index([status])
@@ -854,7 +854,7 @@ model CashierShift {
   businessId          String
   locationId          String
   cashierId           String
-  shiftNumber         String    @unique
+  shiftNumber         String
   status              String    @default("open") // open | closed | reviewed
   openingCash         Decimal   @db.Decimal(14, 2)
   expectedClosingCash Decimal?  @db.Decimal(14, 2)
@@ -874,6 +874,7 @@ model CashierShift {
   cashier        User     @relation("ShiftCashier", fields: [cashierId], references: [id])
   reviewedByUser User?    @relation("ShiftReviewedBy", fields: [reviewedBy], references: [id])
 
+  @@unique([businessId, shiftNumber])
   @@index([businessId, openedAt])
   @@index([locationId, status])
   @@index([cashierId, status])
@@ -886,7 +887,7 @@ model Return {
   locationId         String
   saleId             String
   customerId         String?
-  returnNumber       String    @unique
+  returnNumber       String
   status             String    @default("draft") // draft | completed | cancelled
   reason             String
   notes              String?
@@ -908,6 +909,7 @@ model Return {
   lines           ReturnLine[]
   creditNote      CustomerCreditNote?
 
+  @@unique([businessId, returnNumber])
   @@index([businessId, createdAt])
   @@index([saleId])
   @@index([customerId])
@@ -957,7 +959,7 @@ model StockCount {
   id           String    @id @default(uuid())
   businessId   String
   locationId   String
-  reference    String    @unique
+  reference    String
   status       String    @default("draft") // draft | submitted | approved | rejected
   notes        String?
   createdBy    String
@@ -975,6 +977,7 @@ model StockCount {
   approvedByUser User?            @relation("StockCountApprovedBy", fields: [approvedBy], references: [id])
   lines          StockCountLine[]
 
+  @@unique([businessId, reference])
   @@index([businessId, createdAt])
   @@index([locationId, status])
   @@map("stock_counts")
@@ -1038,7 +1041,7 @@ model SupplierReturn {
   supplierId       String
   goodsReceiptId   String
   locationId       String
-  reference        String    @unique
+  reference        String
   status           String    @default("draft") // draft | completed | cancelled
   reason           String
   notes            String?
@@ -1060,6 +1063,7 @@ model SupplierReturn {
   lines           SupplierReturnLine[]
   creditNote      SupplierCreditNote?
 
+  @@unique([businessId, reference])
   @@index([businessId, createdAt])
   @@index([goodsReceiptId])
   @@index([supplierId])
@@ -1108,7 +1112,7 @@ model SalesReversal {
   id             String   @id @default(uuid())
   businessId     String
   originalSaleId String   @unique
-  reversalNumber String   @unique
+  reversalNumber String
   reason         String
   totalReversed  Decimal  @db.Decimal(14, 2)
   paidReversed   Decimal  @default(0) @db.Decimal(14, 2)
@@ -1120,10 +1124,10 @@ model SalesReversal {
   originalSale  Sale     @relation(fields: [originalSaleId], references: [id])
   createdByUser User     @relation(fields: [createdBy], references: [id])
 
+  @@unique([businessId, reversalNumber])
   @@index([businessId, createdAt])
   @@map("sales_reversals")
 }
-
 
 // ─────────────────────────────────────────────────
 // Opening Balances
@@ -1171,50 +1175,50 @@ model SupplierOpeningBalance {
   @@map("supplier_opening_balances")
 }
 
-
 // ─────────────────────────────────────────────────
 // Distributor / Wholesale Orders
 // ─────────────────────────────────────────────────
 
 model Order {
-  id                    String    @id @default(uuid())
-  businessId            String
-  customerId            String
-  orderNumber           String    @unique
-  status                String    @default("draft") // draft | confirmed | ordered | delivered | invoiced | closed | cancelled
-  orderDate             DateTime  @default(now())
-  expectedDeliveryDate  DateTime?
-  deliveredAt           DateTime?
-  destinationState      String?
-  destinationAddress    String?
-  deliveryBillingMode   String    @default("separate") // separate | included
-  sellingSubtotal       Decimal   @default(0) @db.Decimal(14, 2)
-  deliveryBilledToCustomer Decimal @default(0) @db.Decimal(14, 2)
-  invoiceTotal          Decimal   @default(0) @db.Decimal(14, 2)
-  supplierCostTotal     Decimal   @default(0) @db.Decimal(14, 2)
-  deliveryCostPaidByUs  Decimal   @default(0) @db.Decimal(14, 2)
-  otherExpensesTotal    Decimal   @default(0) @db.Decimal(14, 2)
-  grossProfit           Decimal   @default(0) @db.Decimal(14, 2)
-  cashIn                Decimal   @default(0) @db.Decimal(14, 2)
-  cashOut               Decimal   @default(0) @db.Decimal(14, 2)
-  notes                 String?
-  createdBy             String
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  id                       String    @id @default(uuid())
+  businessId               String
+  customerId               String
+  orderNumber              String
+  status                   String    @default("draft") // draft | confirmed | ordered | delivered | invoiced | closed | cancelled
+  orderDate                DateTime  @default(now())
+  expectedDeliveryDate     DateTime?
+  deliveredAt              DateTime?
+  destinationState         String?
+  destinationAddress       String?
+  deliveryBillingMode      String    @default("separate") // separate | included
+  sellingSubtotal          Decimal   @default(0) @db.Decimal(14, 2)
+  deliveryBilledToCustomer Decimal   @default(0) @db.Decimal(14, 2)
+  invoiceTotal             Decimal   @default(0) @db.Decimal(14, 2)
+  supplierCostTotal        Decimal   @default(0) @db.Decimal(14, 2)
+  deliveryCostPaidByUs     Decimal   @default(0) @db.Decimal(14, 2)
+  otherExpensesTotal       Decimal   @default(0) @db.Decimal(14, 2)
+  grossProfit              Decimal   @default(0) @db.Decimal(14, 2)
+  cashIn                   Decimal   @default(0) @db.Decimal(14, 2)
+  cashOut                  Decimal   @default(0) @db.Decimal(14, 2)
+  notes                    String?
+  createdBy                String
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
 
-  business          Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer          Customer              @relation(fields: [customerId], references: [id])
-  createdByUser     User                  @relation("OrderCreatedBy", fields: [createdBy], references: [id])
-  lines             OrderLine[]
-  purchaseLinks     OrderPurchaseLink[]
-  deliveries        OrderDelivery[]
-  customerPayments  CustomerPayment[]
-  supplierPayments  SupplierPayment[]
-  expenses          Expense[]
-  purchaseOrders    PurchaseOrder[]
-  sales             Sale[]
-  relatedTrips      Trip[]   @relation("TripRelatedOrder")
+  business         Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer         Customer            @relation(fields: [customerId], references: [id])
+  createdByUser    User                @relation("OrderCreatedBy", fields: [createdBy], references: [id])
+  lines            OrderLine[]
+  purchaseLinks    OrderPurchaseLink[]
+  deliveries       OrderDelivery[]
+  customerPayments CustomerPayment[]
+  supplierPayments SupplierPayment[]
+  expenses         Expense[]
+  purchaseOrders   PurchaseOrder[]
+  sales            Sale[]
+  relatedTrips     Trip[]              @relation("TripRelatedOrder")
 
+  @@unique([businessId, orderNumber])
   @@index([businessId, createdAt])
   @@index([customerId])
   @@index([status])
@@ -1222,37 +1226,37 @@ model Order {
 }
 
 model OrderLine {
-  id                String  @id @default(uuid())
-  orderId           String
-  productVariantId  String
-  quantity          Decimal @db.Decimal(14, 3)
-  sellingUnitPrice  Decimal @db.Decimal(14, 2)
-  lineTotal         Decimal @db.Decimal(14, 2)
-  costUnitPrice     Decimal? @db.Decimal(14, 2) // snapshot from linked PO
-  notes             String?
+  id               String   @id @default(uuid())
+  orderId          String
+  productVariantId String
+  quantity         Decimal  @db.Decimal(14, 3)
+  sellingUnitPrice Decimal  @db.Decimal(14, 2)
+  lineTotal        Decimal  @db.Decimal(14, 2)
+  costUnitPrice    Decimal? @db.Decimal(14, 2) // snapshot from linked PO
+  notes            String?
 
-  order           Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productVariant  ProductVariant   @relation(fields: [productVariantId], references: [id])
-  purchaseLinks   OrderPurchaseLink[]
+  order          Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productVariant ProductVariant      @relation(fields: [productVariantId], references: [id])
+  purchaseLinks  OrderPurchaseLink[]
 
   @@index([orderId])
   @@map("order_lines")
 }
 
 model OrderPurchaseLink {
-  id                    String  @id @default(uuid())
-  orderId               String
-  orderLineId           String
-  purchaseOrderId       String
-  purchaseOrderLineId   String
-  quantityLinked        Decimal @db.Decimal(14, 3)
-  costPerUnit           Decimal @db.Decimal(14, 2)
-  createdAt             DateTime @default(now())
+  id                  String   @id @default(uuid())
+  orderId             String
+  orderLineId         String
+  purchaseOrderId     String
+  purchaseOrderLineId String
+  quantityLinked      Decimal  @db.Decimal(14, 3)
+  costPerUnit         Decimal  @db.Decimal(14, 2)
+  createdAt           DateTime @default(now())
 
-  order              Order              @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderLine          OrderLine          @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
-  purchaseOrder      PurchaseOrder      @relation(fields: [purchaseOrderId], references: [id])
-  purchaseOrderLine  PurchaseOrderLine  @relation(fields: [purchaseOrderLineId], references: [id])
+  order             Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderLine         OrderLine         @relation(fields: [orderLineId], references: [id], onDelete: Cascade)
+  purchaseOrder     PurchaseOrder     @relation(fields: [purchaseOrderId], references: [id])
+  purchaseOrderLine PurchaseOrderLine @relation(fields: [purchaseOrderLineId], references: [id])
 
   @@index([orderId])
   @@index([orderLineId])
@@ -1261,24 +1265,24 @@ model OrderPurchaseLink {
 }
 
 model OrderDelivery {
-  id                       String   @id @default(uuid())
+  id                       String    @id @default(uuid())
   orderId                  String
-  deliveryNumber           String   @unique
-  status                   String   @default("planned") // planned | in_transit | delivered | returned
+  deliveryNumber           String    @unique
+  status                   String    @default("planned") // planned | in_transit | delivered | returned
   deliveredAt              DateTime?
-  deliveredBy              String?  // driver name
-  deliveredByPhone         String?  // driver phone
+  deliveredBy              String? // driver name
+  deliveredByPhone         String? // driver phone
   destinationState         String?
   destinationAddress       String?
-  deliveryCostPaidByUs     Decimal  @default(0) @db.Decimal(14, 2)
-  deliveryBilledToCustomer Decimal  @default(0) @db.Decimal(14, 2)
-  deliveryPaidBy           String   @default("us") // us | customer
+  deliveryCostPaidByUs     Decimal   @default(0) @db.Decimal(14, 2)
+  deliveryBilledToCustomer Decimal   @default(0) @db.Decimal(14, 2)
+  deliveryPaidBy           String    @default("us") // us | customer
   proofNotes               String?
   recordedBy               String
-  createdAt                DateTime @default(now())
+  createdAt                DateTime  @default(now())
 
-  order           Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  recordedByUser  User  @relation("OrderDeliveryRecordedBy", fields: [recordedBy], references: [id])
+  order          Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  recordedByUser User  @relation("OrderDeliveryRecordedBy", fields: [recordedBy], references: [id])
 
   @@index([orderId])
   @@map("order_deliveries")
@@ -1289,22 +1293,22 @@ model OrderDelivery {
 // ─────────────────────────────────────────────────
 
 model Truck {
-  id            String   @id @default(uuid())
-  businessId    String
-  serialCode    String
-  plateNumber   String?
-  model         String?
-  make          String?
-  year          Int?
-  capacityTons  Decimal? @db.Decimal(10, 2)
-  status        String   @default("active") // active | maintenance | inactive
-  notes         String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  id           String   @id @default(uuid())
+  businessId   String
+  serialCode   String
+  plateNumber  String?
+  model        String?
+  make         String?
+  year         Int?
+  capacityTons Decimal? @db.Decimal(10, 2)
+  status       String   @default("active") // active | maintenance | inactive
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  trips         Trip[]
-  expenses      TripExpense[]
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  trips    Trip[]
+  expenses TripExpense[]
 
   @@unique([businessId, serialCode])
   @@index([businessId, status])
@@ -1323,65 +1327,65 @@ model Driver {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  trips         Trip[]
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  trips    Trip[]
 
   @@index([businessId, status])
   @@map("drivers")
 }
 
 model Trip {
-  id                    String    @id @default(uuid())
-  businessId            String
-  tripNumber            String
-  tripDate              DateTime
-  status                String    @default("completed") // planned | in_progress | completed | paid
+  id         String   @id @default(uuid())
+  businessId String
+  tripNumber String
+  tripDate   DateTime
+  status     String   @default("completed") // planned | in_progress | completed | paid
 
-  truckId               String
-  driverId              String
-  customerId            String?   // optional link to existing customer
-  customerName          String?   // snapshot; auto-filled from customer if linked
-  customerPhone         String?
+  truckId       String
+  driverId      String
+  customerId    String? // optional link to existing customer
+  customerName  String? // snapshot; auto-filled from customer if linked
+  customerPhone String?
 
-  origin                String
-  destination           String
-  distanceKm            Decimal?  @db.Decimal(10, 2)
-  loadDescription       String?
-  loadWeightTons        Decimal?  @db.Decimal(10, 2)
+  origin          String
+  destination     String
+  distanceKm      Decimal? @db.Decimal(10, 2)
+  loadDescription String?
+  loadWeightTons  Decimal? @db.Decimal(10, 2)
 
-  relatedOrderId        String?   // optional link to a wholesale order this trip served
+  relatedOrderId String? // optional link to a wholesale order this trip served
 
   // Revenue
-  customerCharge        Decimal   @db.Decimal(14, 2)
-  paidAmount            Decimal   @default(0) @db.Decimal(14, 2)
-  balanceDue            Decimal   @default(0) @db.Decimal(14, 2)
-  paidAt                DateTime?
+  customerCharge Decimal   @db.Decimal(14, 2)
+  paidAmount     Decimal   @default(0) @db.Decimal(14, 2)
+  balanceDue     Decimal   @default(0) @db.Decimal(14, 2)
+  paidAt         DateTime?
 
   // Trip costs
-  driverSalary          Decimal   @default(0) @db.Decimal(14, 2)
-  dispatchFee           Decimal   @default(0) @db.Decimal(14, 2)
-  managerFee            Decimal   @default(0) @db.Decimal(14, 2)
-  fuelLitres            Decimal   @default(0) @db.Decimal(14, 2)
-  dieselPricePerLitre   Decimal   @default(0) @db.Decimal(14, 2)
-  fuelCost              Decimal   @default(0) @db.Decimal(14, 2)
-  otherExpenses         Decimal   @default(0) @db.Decimal(14, 2)
+  driverSalary        Decimal @default(0) @db.Decimal(14, 2)
+  dispatchFee         Decimal @default(0) @db.Decimal(14, 2)
+  managerFee          Decimal @default(0) @db.Decimal(14, 2)
+  fuelLitres          Decimal @default(0) @db.Decimal(14, 2)
+  dieselPricePerLitre Decimal @default(0) @db.Decimal(14, 2)
+  fuelCost            Decimal @default(0) @db.Decimal(14, 2)
+  otherExpenses       Decimal @default(0) @db.Decimal(14, 2)
 
   // Computed totals
-  totalTripCost         Decimal   @default(0) @db.Decimal(14, 2)
-  grossProfit           Decimal   @default(0) @db.Decimal(14, 2)
+  totalTripCost Decimal @default(0) @db.Decimal(14, 2)
+  grossProfit   Decimal @default(0) @db.Decimal(14, 2)
 
-  notes                 String?
-  createdBy             String
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  notes     String?
+  createdBy String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  business              Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  truck                 Truck     @relation(fields: [truckId], references: [id])
-  driver                Driver    @relation(fields: [driverId], references: [id])
-  customer              Customer? @relation(fields: [customerId], references: [id])
-  relatedOrder          Order?    @relation("TripRelatedOrder", fields: [relatedOrderId], references: [id])
-  createdByUser         User      @relation("TripCreatedBy", fields: [createdBy], references: [id])
-  expenses              TripExpense[]
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  truck         Truck         @relation(fields: [truckId], references: [id])
+  driver        Driver        @relation(fields: [driverId], references: [id])
+  customer      Customer?     @relation(fields: [customerId], references: [id])
+  relatedOrder  Order?        @relation("TripRelatedOrder", fields: [relatedOrderId], references: [id])
+  createdByUser User          @relation("TripCreatedBy", fields: [createdBy], references: [id])
+  expenses      TripExpense[]
 
   @@unique([businessId, tripNumber])
   @@index([businessId, tripDate])
@@ -1392,17 +1396,17 @@ model Trip {
 }
 
 model TripExpense {
-  id           String   @id @default(uuid())
-  businessId   String
-  tripId       String?  // optional — some expenses are per-truck, not per-trip
-  truckId      String
-  type         String   // tyre | service | repair | other
-  description  String
-  amount       Decimal  @db.Decimal(14, 2)
-  expenseDate  DateTime
-  notes        String?
-  createdBy    String
-  createdAt    DateTime @default(now())
+  id          String   @id @default(uuid())
+  businessId  String
+  tripId      String? // optional — some expenses are per-truck, not per-trip
+  truckId     String
+  type        String // tyre | service | repair | other
+  description String
+  amount      Decimal  @db.Decimal(14, 2)
+  expenseDate DateTime
+  notes       String?
+  createdBy   String
+  createdAt   DateTime @default(now())
 
   business      Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
   trip          Trip?    @relation(fields: [tripId], references: [id])
