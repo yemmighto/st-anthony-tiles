@@ -39,6 +39,7 @@ export async function POST(req: NextRequest) {
     }
 
     const { email } = schema.parse(await req.json());
+    console.log("[forgot-password] request for:", JSON.stringify(email));
 
     const origin = req.nextUrl.origin;
     const result = await createPasswordResetToken(prisma, email, origin);
@@ -93,7 +94,19 @@ export async function POST(req: NextRequest) {
               fromName: biz?.name ?? "ERP",
             });
             if (!sendResult.ok) {
-              console.error("[forgot-password] email send failed:", sendResult.error);
+              console.error(
+                "[forgot-password] email send failed for",
+                user.email,
+                "→",
+                sendResult.error
+              );
+            } else {
+              console.log(
+                "[forgot-password] email sent to",
+                user.email,
+                "· messageId:",
+                sendResult.messageId
+              );
             }
           } catch (e) {
             console.error("[forgot-password] email error:", e);
