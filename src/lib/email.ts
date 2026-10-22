@@ -1,26 +1,36 @@
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
 
 /**
- * Email delivery via Resend (https://resend.com).
+ * Email delivery via Gmail SMTP.
  *
- * Requires env vars:
- *   RESEND_API_KEY — API key from https://resend.com/api-keys
- *   RESEND_FROM    — the sender address
- *                    On free tier without a verified domain, use
- *                    "onboarding@resend.dev" (limited: only delivers
- *                    to the email used to sign up with Resend).
- *                    After verifying a domain, use e.g.
- *                    "noreply@yourdomain.com".
+ * Requires:
+ *   GMAIL_USER          — the sending Gmail address
+ *   GMAIL_APP_PASSWORD  — 16-char Google App Password (no spaces)
+ *
+ * GMAIL_FROM is optional; defaults to GMAIL_USER.
+ *
+ * Get an App Password: https://myaccount.google.com/apppasswords
+ * (Requires 2-Step Verification to be enabled.)
  */
 
-let cachedClient: Resend | null = null;
+let cachedTransporter: nodemailer.Transporter | null = null;
 
-function getClient(): Resend | null {
-  if (cachedClient) return cachedClient;
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return null;
-  cachedClient = new Resend(key);
-  return cachedClient;
+function getTransporter() {
+  if (cachedTransporter) return cachedTransporter;
+
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD;
+
+  if (!user || !pass) {
+    return null;
+  }
+
+  cachedTransporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: { user, pass },
+  });
+
+  return cachedTransporter;
 }
 
 export type SendEmailParams = {
@@ -37,33 +47,28 @@ export type SendEmailResult =
   | { ok: false; error: string };
 
 export async function sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
-  const client = getClient();
+  const transporter = getTransporter();
 
-  if (!client) {
+  if (!transporter) {
     return {
       ok: false,
-      error: "RESEND_API_KEY not set. Email delivery disabled.",
+      error:
+        "GMAIL_USER or GMAIL_APP_PASSWORD not set. Email delivery disabled.",
     };
   }
 
-  const fromAddress = process.env.RESEND_FROM || "onboarding@resend.dev";
+  const from = process.env.GMAIL_FROM || process.env.GMAIL_USER!;
   const fromName = params.fromName || "ST ANTHONY BUILDERS EXIMPS COMPANY";
 
   try {
-    const result = await client.emails.send({
-      from: `${fromName} <${fromAddress}>`,
+    const info = await transporter.sendMail({
+      from: `"${fromName}" <${from}>`,
       to: params.to,
       subject: params.subject,
-      html: params.html,
       text: params.text,
+      html: params.html,
     });
-
-    if (result.error) {
-      console.error("[email] resend error:", result.error);
-      return { ok: false, error: result.error.message };
-    }
-
-    return { ok: true, messageId: result.data?.id ?? "" };
+    return { ok: true, messageId: info.messageId };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("[email] send failed:", msg);
@@ -72,5 +77,5 @@ export async function sendEmail(params: SendEmailParams): Promise<SendEmailResul
 }
 
 export function emailConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY);
+  return Boolean(process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD);
 }
