@@ -90,6 +90,7 @@ export async function POST(req: NextRequest) {
               subject,
               html,
               text,
+              fromName: biz?.name ?? "ERP",
             });
             if (!sendResult.ok) {
               console.error("[forgot-password] email send failed:", sendResult.error);
