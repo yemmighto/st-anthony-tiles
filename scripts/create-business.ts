@@ -276,7 +276,7 @@ async function main() {
     });
 
     return { business, owner, hq };
-  });
+  }, { timeout: 60000, maxWait: 15000 });
 
   console.log("\n═══════════════════════════════════════════════════");
   console.log("  ✓ BUSINESS CREATED SUCCESSFULLY");
