@@ -28,6 +28,7 @@ model Business {
   poSeq             Int      @default(0)
   orderSeq          Int      @default(0)
   tripSeq           Int      @default(0)
+  showroomToken     String?  @unique // public share link token for showroom
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

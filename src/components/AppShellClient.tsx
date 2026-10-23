@@ -57,6 +57,7 @@ const NAV: NavGroup[] = [
     label: "Catalogue",
     items: [
       { href: "/admin/products", label: "Products", icon: Package },
+      { href: "/admin/showroom", label: "Showroom", icon: ShoppingBag },
       { href: "/admin/categories", label: "Categories", icon: Tag },
       { href: "/admin/brands", label: "Brands", icon: Award },
     ],
