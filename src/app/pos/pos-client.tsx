@@ -33,6 +33,7 @@ type CartLine = {
   unitPrice: number;
   quantity: number;
   maxAvailable: number;
+  remark: string;
 };
 
 type PaymentLine = {
@@ -57,10 +58,12 @@ export default function PosClient({
   user,
   locations,
   canDiscount,
+  remarkPresets,
 }: {
   user: User;
   locations: Location[];
   canDiscount: boolean;
+  remarkPresets: string[];
 }) {
   const router = useRouter();
 
@@ -152,6 +155,7 @@ export default function PosClient({
           unitPrice: r.retailPrice ?? 0,
           quantity: 1,
           maxAvailable: r.stock.available,
+          remark: "",
         },
       ];
     });
@@ -178,6 +182,12 @@ export default function PosClient({
 
   function removeLine(variantId: string) {
     setCart((c) => c.filter((l) => l.variantId !== variantId));
+  }
+
+  function updateRemark(variantId: string, remark: string) {
+    setCart((c) =>
+      c.map((l) => (l.variantId === variantId ? { ...l, remark } : l))
+    );
   }
 
   const totals = useMemo(() => {
@@ -434,6 +444,23 @@ export default function PosClient({
                     }
                   />
                 </div>
+
+                <div className={styles.priceEdit}>
+                  <span className={styles.priceLabel}>Remark</span>
+                  <select
+                    className={styles.priceInput}
+                    value={l.remark}
+                    onChange={(e) => updateRemark(l.variantId, e.target.value)}
+                    style={{ minWidth: 100 }}
+                  >
+                    <option value="">— none —</option>
+                    {remarkPresets.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             ))}
           </div>
@@ -503,6 +530,7 @@ export default function PosClient({
                 variantId: l.variantId,
                 quantity: l.quantity,
                 unitPrice: l.unitPrice,
+                remark: l.remark || undefined,
               })),
               payments: payments.map((p) => ({
                 method: p.method,

@@ -7,6 +7,7 @@ export type SaleItemInput = {
   quantity: number;
   unitPrice?: number;
   discount?: number;
+  remark?: string | null;
 };
 
 export type SalePaymentInput = {
@@ -132,6 +133,7 @@ export async function finalizeSale(
       discount,
       lineTotal: lineNet,
       unitCostSnapshot: v.purchaseCost ? Number(v.purchaseCost) : null,
+      remark: item.remark?.toString().trim() || null,
     };
   });
 
@@ -274,6 +276,7 @@ export async function finalizeSale(
           lineTotal: dec(l.lineTotal),
           unitCostSnapshot:
             l.unitCostSnapshot == null ? null : dec(l.unitCostSnapshot),
+          remark: l.remark,
         })),
       },
       payments: {

@@ -1130,3 +1130,82 @@ export async function getCustomerPerformanceReport(
 
   return rows;
 }
+
+// ─────────────────────────────────────────────────
+// Sales by remark — for dashboard card
+// ─────────────────────────────────────────────────
+export type RemarkSales = {
+  remark: string; // "China" | "PNT" | "Unmarked"
+  total: number;
+  saleCount: number;
+  itemCount: number;
+  pct: number;
+};
+
+export type RemarkSalesResult = {
+  rows: RemarkSales[];
+  uniqueSaleCount: number;
+};
+
+export async function getSalesByRemark(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange
+): Promise<RemarkSalesResult> {
+  const lines = await prisma.saleLine.findMany({
+    where: {
+      sale: {
+        businessId,
+        status: "finalized",
+        locationId: { in: locationIds },
+        createdAt: { gte: range.from, lte: range.to },
+      },
+    },
+    select: {
+      remark: true,
+      quantity: true,
+      lineTotal: true,
+      saleId: true,
+    },
+  });
+
+  const agg = new Map<
+    string,
+    { total: number; saleIds: Set<string>; itemCount: number }
+  >();
+  const allSaleIds = new Set<string>();
+  for (const l of lines) {
+    allSaleIds.add(l.saleId);
+    const key = l.remark ?? "Unmarked";
+    const entry = agg.get(key) ?? {
+      total: 0,
+      saleIds: new Set<string>(),
+      itemCount: 0,
+    };
+    entry.total += Number(l.lineTotal);
+    entry.saleIds.add(l.saleId);
+    entry.itemCount += Number(l.quantity);
+    agg.set(key, entry);
+  }
+
+  const grandTotal = Array.from(agg.values()).reduce(
+    (s, a) => s + a.total,
+    0
+  );
+
+  const rows = Array.from(agg.entries())
+    .map(([remark, a]) => ({
+      remark,
+      total: Math.round(a.total * 100) / 100,
+      saleCount: a.saleIds.size,
+      itemCount: Math.round(a.itemCount * 1000) / 1000,
+      pct: grandTotal > 0 ? (a.total / grandTotal) * 100 : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  return {
+    rows,
+    uniqueSaleCount: allSaleIds.size,
+  };
+}

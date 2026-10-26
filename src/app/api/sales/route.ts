@@ -20,6 +20,7 @@ const saleSchema = z.object({
         quantity: z.coerce.number().positive(),
         unitPrice: z.coerce.number().nonnegative().optional(),
         discount: z.coerce.number().nonnegative().optional(),
+        remark: z.string().max(50).optional().nullable(),
       })
     )
     .min(1),
@@ -130,6 +131,7 @@ export async function GET(req: NextRequest) {
     const q = sp.get("q")?.trim() || "";
     const from = sp.get("from") || undefined;
     const to = sp.get("to") || undefined;
+    const remark = sp.get("remark") || undefined;
 
     if (locationId && !ctx.locationIds.includes(locationId)) return ok([]);
     const allowedLocationIds = locationId ? [locationId] : ctx.locationIds;
@@ -155,19 +157,33 @@ export async function GET(req: NextRequest) {
               ],
             }
           : {}),
+        ...(remark
+          ? { lines: { some: { remark } } }
+          : {}),
       },
       include: {
         location: { select: { id: true, name: true, code: true } },
         cashier: { select: { id: true, name: true } },
         customer: { select: { id: true, name: true } },
         _count: { select: { lines: true, payments: true } },
+        lines: { select: { remark: true, quantity: true } },
       },
       orderBy: { createdAt: "desc" },
       take: 200,
     });
 
     return ok(
-      sales.map((s) => ({
+      sales.map((s) => {
+        const remarkAgg = new Map<string, number>();
+        for (const l of s.lines) {
+          const key = l.remark ?? "Unmarked";
+          remarkAgg.set(key, (remarkAgg.get(key) ?? 0) + Number(l.quantity));
+        }
+        const remarks = Array.from(remarkAgg.entries())
+          .map(([k, v]) => `${k}×${v}`)
+          .join(", ");
+
+        return {
         id: s.id,
         invoiceNumber: s.invoiceNumber,
         status: s.status,
@@ -181,8 +197,10 @@ export async function GET(req: NextRequest) {
         balanceDue: Number(s.balanceDue),
         linesCount: s._count.lines,
         paymentsCount: s._count.payments,
+        remarks,
         createdAt: s.createdAt,
-      }))
+        };
+      })
     );
   } catch (e) {
     return handleError(e);

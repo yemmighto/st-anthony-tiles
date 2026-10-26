@@ -392,12 +392,14 @@ model SaleLine {
   lineTotal        Decimal  @db.Decimal(14, 2)
   unitCostSnapshot Decimal? @db.Decimal(14, 2)
   notes            String?
+  remark           String? // e.g. "China" | "PNT" — presets from Business.settings.remarkPresets
 
   sale           Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
   productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
   returnLines    ReturnLine[]
 
   @@index([saleId])
+  @@index([remark])
   @@map("sale_lines")
 }
 

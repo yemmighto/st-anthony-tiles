@@ -3,6 +3,8 @@
 import Link from "next/link";
 import styles from "./dashboard.module.css";
 import { formatNaira } from "@/lib/utils";
+import RemarkCard from "./remark-card";
+import type { RemarkSales } from "@/lib/reports";
 
 type KPIs = {
   todaySales: number;
@@ -33,11 +35,15 @@ export default function DashboardClient({
   kpis,
   salesByDay,
   salesByBranch,
+  salesByRemark,
+  uniqueSaleCount,
 }: {
   user: { name: string };
   kpis: KPIs;
   salesByDay: DailySales[];
   salesByBranch: BranchSales[];
+  salesByRemark: RemarkSales[];
+  uniqueSaleCount: number;
 }) {
   const maxDaily = Math.max(1, ...salesByDay.map((d) => d.total));
 
@@ -137,7 +143,15 @@ export default function DashboardClient({
         </div>
       </div>
 
-      {/* Row 3 — money + alerts */}
+      {/* Row 3 — sales by remark */}
+      <div className={styles.section}>
+        <RemarkCard
+          initialData={salesByRemark}
+          initialUniqueSaleCount={uniqueSaleCount}
+        />
+      </div>
+
+      {/* Row 4 — money + alerts */}
       <div className={styles.section}>
         <h2 className={styles.sectionTitle}>Money</h2>
         <div className={`${styles.grid} ${styles.grid4}`}>
@@ -164,7 +178,7 @@ export default function DashboardClient({
         </div>
       </div>
 
-      {/* Row 4 — operations alerts */}
+      {/* Row 5 — operations alerts */}
       <div className={styles.section}>
         <h2 className={styles.sectionTitle}>Operations</h2>
         <div className={`${styles.grid} ${styles.grid4}`}>
