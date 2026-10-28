@@ -43,6 +43,31 @@ type PaymentLine = {
   reference: string;
 };
 
+async function safeFetchJson<T = unknown>(
+  url: string,
+  init?: RequestInit
+): Promise<{ ok: boolean; data?: T; error?: string }> {
+  try {
+    const res = await fetch(url, init);
+    if (!res.ok) {
+      let msg = `Request failed (${res.status})`;
+      try {
+        const errJson = await res.json();
+        msg = errJson?.error?.message || msg;
+      } catch {
+        // ignore parse errors
+      }
+      return { ok: false, error: msg };
+    }
+    const json = await res.json();
+    return { ok: true, data: json.data as T };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "Network error";
+    console.warn("[pos] fetch failed:", url, msg);
+    return { ok: false, error: msg };
+  }
+}
+
 function genIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && "randomUUID" in crypto) {
     return crypto.randomUUID();
@@ -80,6 +105,7 @@ export default function PosClient({
   // ── Shift ─────────────────────────────────────────
   const [shift, setShift] = useState<{ id: string; shiftNumber: string; openingCash: number } | null>(null);
   const [shiftLoaded, setShiftLoaded] = useState(false);
+  const [shiftLoadError, setShiftLoadError] = useState<string | null>(null);
   const [openShiftOpen, setOpenShiftOpen] = useState(false);
   const [closeShiftOpen, setCloseShiftOpen] = useState(false);
 
@@ -91,9 +117,15 @@ export default function PosClient({
   // Load current shift on mount
   useEffect(() => {
     (async () => {
-      const res = await fetch("/api/shifts/current");
-      const json = await res.json();
-      setShift(json.data?.shift ?? null);
+      const result = await safeFetchJson<{
+        shift: { id: string; shiftNumber: string; openingCash: number } | null;
+      }>("/api/shifts/current");
+      if (result.ok) {
+        setShift(result.data?.shift ?? null);
+        setShiftLoadError(null);
+      } else {
+        setShiftLoadError(result.error ?? "Failed to load shift");
+      }
       setShiftLoaded(true);
     })();
   }, []);
@@ -115,9 +147,13 @@ export default function PosClient({
         const url = q
           ? `/api/pos/search?locationId=${locationId}&q=${encodeURIComponent(q)}`
           : `/api/pos/search?locationId=${locationId}`;
-        const res = await fetch(url);
-        const json = await res.json();
-        setResults(json.data || []);
+        const result = await safeFetchJson<SearchResult[]>(url);
+        if (result.ok) {
+          setResults(result.data || []);
+        } else {
+          console.warn("[pos] search failed:", result.error);
+          setResults([]);
+        }
       } finally {
         setSearching(false);
       }
@@ -127,9 +163,15 @@ export default function PosClient({
 
   function reloadShift() {
     return (async () => {
-      const res = await fetch("/api/shifts/current");
-      const json = await res.json();
-      setShift(json.data?.shift ?? null);
+      const result = await safeFetchJson<{
+        shift: { id: string; shiftNumber: string; openingCash: number } | null;
+      }>("/api/shifts/current");
+      if (result.ok) {
+        setShift(result.data?.shift ?? null);
+        setShiftLoadError(null);
+      } else {
+        setShiftLoadError(result.error ?? "Failed to reload shift");
+      }
     })();
   }
 
@@ -209,7 +251,37 @@ export default function PosClient({
         </div>
 
         <div className={styles.topbarRight}>
-          {shiftLoaded && (
+          {shiftLoaded && shiftLoadError && (
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span
+                style={{
+                  background: "rgba(239, 68, 68, 0.2)",
+                  padding: "4px 10px",
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+                title={shiftLoadError}
+              >
+                ⚠ Shift status unavailable
+              </span>
+              <button
+                onClick={() => reloadShift()}
+                style={{
+                  background: "rgba(255,255,255,0.08)",
+                  color: "white",
+                  border: "1px solid rgba(255,255,255,0.35)",
+                  padding: "5px 10px",
+                  borderRadius: 8,
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor: "pointer",
+                }}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {shiftLoaded && !shiftLoadError && (
             shift ? (
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span
@@ -608,9 +680,20 @@ function PaymentModal({
 
   useEffect(() => {
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/customers?q=${encodeURIComponent(customerQuery)}`);
-      const json = await res.json();
-      setCustomers(json.data || []);
+      const result = await safeFetchJson<
+        Array<{
+          id: string;
+          name: string;
+          phone: string | null;
+          currentDebt: number;
+          creditLimit: number | null;
+        }>
+      >(`/api/customers?q=${encodeURIComponent(customerQuery)}`);
+      if (result.ok) {
+        setCustomers(result.data || []);
+      } else {
+        setCustomers([]);
+      }
     }, 180);
     return () => clearTimeout(t);
   }, [customerQuery]);
@@ -985,11 +1068,16 @@ function CloseShiftModal({
 
   useEffect(() => {
     (async () => {
-      const res = await fetch("/api/shifts/current");
-      const json = await res.json();
-      const exp = json.data?.breakdown?.expected ?? 0;
-      setExpected(exp);
-      setActualCash(String(exp.toFixed(2)));
+      const result = await safeFetchJson<{
+        breakdown?: { expected?: number };
+      }>("/api/shifts/current");
+      if (result.ok) {
+        const exp = result.data?.breakdown?.expected ?? 0;
+        setExpected(exp);
+        setActualCash(String(exp.toFixed(2)));
+      } else {
+        setError("Could not load expected cash — " + (result.error ?? "unknown error"));
+      }
     })();
   }, []);
 
