@@ -49,14 +49,6 @@ npm run dev
 
 Open http://localhost:3000
 
-## First login
-
-After `npm run prisma:seed`, log in with:
-
-- Email: `owner@example.com`
-- Password: `owner123`
-
-**Change this password immediately on first login.**
 
 ## Documentation
 
