@@ -69,6 +69,20 @@ type Delivery = {
   createdAt: string;
 };
 
+type TripRow = {
+  id: string;
+  tripNumber: string;
+  tripDate: string;
+  status: string;
+  origin: string;
+  destination: string;
+  truckSerialCode: string;
+  driverName: string;
+  customerCharge: number;
+  totalTripCost: number;
+  grossProfit: number;
+};
+
 type CustomerPaymentRow = {
   id: string;
   amount: number;
@@ -136,7 +150,9 @@ export default function OrderDetailClient({
   canLinkPurchase,
   purchaseOrders,
   canRecordDelivery,
+  canCreateDeliveryTrip,
   deliveries,
+  relatedTrips,
   canReceivePayment,
   canPaySupplier,
   canIssueInvoice,
@@ -155,7 +171,9 @@ export default function OrderDetailClient({
   canLinkPurchase: boolean;
   purchaseOrders: LinkedPO[];
   canRecordDelivery: boolean;
+  canCreateDeliveryTrip: boolean;
   deliveries: Delivery[];
+  relatedTrips: TripRow[];
   canReceivePayment: boolean;
   canPaySupplier: boolean;
   canIssueInvoice: boolean;
@@ -295,6 +313,14 @@ export default function OrderDetailClient({
             <button className={styles.primaryBtn} onClick={doIssueInvoice} disabled={issuing}>
               {issuing ? "Issuing…" : "Issue Tax Invoice"}
             </button>
+          )}
+          {canCreateDeliveryTrip && (
+            <Link
+              href={`/admin/services/trips/new?orderId=${order.id}`}
+              className={styles.secondaryBtn}
+            >
+              🚛 Create delivery trip
+            </Link>
           )}
           {canClose && (
             <button className={styles.primaryBtn} onClick={doClose} disabled={closing}>
@@ -882,6 +908,122 @@ export default function OrderDetailClient({
               </div>
             </div>
           ))
+        )}
+      </div>
+
+      {/* Delivery trips (Services) */}
+      <div className={styles.card}>
+        <div className={styles.cardHeader}>
+          <h2 className={styles.cardTitle}>Delivery trips ({relatedTrips.length})</h2>
+          {canCreateDeliveryTrip && relatedTrips.length > 0 && (
+            <Link
+              href={`/admin/services/trips/new?orderId=${order.id}`}
+              className={styles.secondaryBtn}
+            >
+              + Add another trip
+            </Link>
+          )}
+        </div>
+
+        {relatedTrips.length === 0 ? (
+          <div className={styles.muted}>
+            No truck trips linked to this order yet.
+            {canCreateDeliveryTrip &&
+              " Click “🚛 Create delivery trip” above to record one."}
+          </div>
+        ) : (
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr>
+                <th style={{ textAlign: "left", padding: 8 }}>Trip #</th>
+                <th style={{ textAlign: "left", padding: 8 }}>Date</th>
+                <th style={{ textAlign: "left", padding: 8 }}>Truck</th>
+                <th style={{ textAlign: "left", padding: 8 }}>Driver</th>
+                <th style={{ textAlign: "left", padding: 8 }}>Route</th>
+                <th style={{ textAlign: "right", padding: 8 }}>Revenue</th>
+                <th style={{ textAlign: "right", padding: 8 }}>Cost</th>
+                <th style={{ textAlign: "right", padding: 8 }}>Profit</th>
+                <th style={{ padding: 8 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {relatedTrips.map((t) => (
+                <tr key={t.id}>
+                  <td style={{ padding: 8, fontWeight: 500 }}>{t.tripNumber}</td>
+                  <td style={{ padding: 8, color: "var(--color-text-muted)" }}>
+                    {new Date(t.tripDate).toLocaleDateString("en-NG", {
+                      dateStyle: "medium",
+                    })}
+                  </td>
+                  <td style={{ padding: 8 }}>{t.truckSerialCode}</td>
+                  <td style={{ padding: 8 }}>{t.driverName}</td>
+                  <td style={{ padding: 8, color: "var(--color-text-muted)" }}>
+                    {t.origin} → {t.destination}
+                  </td>
+                  <td style={{ padding: 8, textAlign: "right" }}>
+                    {formatNaira(t.customerCharge)}
+                  </td>
+                  <td style={{ padding: 8, textAlign: "right" }}>
+                    −{formatNaira(t.totalTripCost)}
+                  </td>
+                  <td
+                    style={{
+                      padding: 8,
+                      textAlign: "right",
+                      color:
+                        t.grossProfit >= 0
+                          ? "var(--color-success-fg)"
+                          : "var(--color-danger-fg)",
+                    }}
+                  >
+                    {formatNaira(t.grossProfit)}
+                  </td>
+                  <td style={{ padding: 8 }}>
+                    <Link
+                      href={`/admin/services/trips/${t.id}`}
+                      style={{ color: "var(--color-primary, #0066cc)", fontSize: 13 }}
+                    >
+                      view →
+                    </Link>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr style={{ borderTop: "2px solid var(--color-border)" }}>
+                <td colSpan={5} style={{ padding: 8, fontWeight: 600 }}>
+                  Delivery totals
+                </td>
+                <td style={{ padding: 8, textAlign: "right", fontWeight: 600 }}>
+                  {formatNaira(
+                    relatedTrips.reduce((s, t) => s + t.customerCharge, 0)
+                  )}
+                </td>
+                <td style={{ padding: 8, textAlign: "right", fontWeight: 600 }}>
+                  −
+                  {formatNaira(
+                    relatedTrips.reduce((s, t) => s + t.totalTripCost, 0)
+                  )}
+                </td>
+                <td
+                  style={{
+                    padding: 8,
+                    textAlign: "right",
+                    fontWeight: 600,
+                    color:
+                      relatedTrips.reduce((s, t) => s + t.grossProfit, 0) >= 0
+                        ? "var(--color-success-fg)"
+                        : "var(--color-danger-fg)",
+                  }}
+                >
+                  {formatNaira(
+                    relatedTrips.reduce((s, t) => s + t.grossProfit, 0)
+                  )}
+                </td>
+                <td style={{ padding: 8 }}></td>
+              </tr>
+            </tfoot>
+          </table>
         )}
       </div>
 

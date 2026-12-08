@@ -12,7 +12,7 @@ export default async function EditTripPage({ params }: { params: Promise<{ id: s
   });
   if (!trip) notFound();
 
-  const [trucks, drivers] = await Promise.all([
+  const [trucks, drivers, orders] = await Promise.all([
     prisma.truck.findMany({
       where: { businessId: ctx.session.businessId, status: "active" },
       select: { id: true, serialCode: true, plateNumber: true },
@@ -23,6 +23,21 @@ export default async function EditTripPage({ params }: { params: Promise<{ id: s
       select: { id: true, name: true, phone: true },
       orderBy: { name: "asc" },
     }),
+    prisma.order.findMany({
+      where: {
+        businessId: ctx.session.businessId,
+        status: { notIn: ["cancelled"] },
+      },
+      select: {
+        id: true,
+        orderNumber: true,
+        status: true,
+        invoiceTotal: true,
+        customer: { select: { name: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 500,
+    }),
   ]);
 
   return (
@@ -30,6 +45,13 @@ export default async function EditTripPage({ params }: { params: Promise<{ id: s
       mode="edit"
       trucks={trucks}
       drivers={drivers}
+      orders={orders.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        status: o.status,
+        invoiceTotal: Number(o.invoiceTotal),
+        customerName: o.customer.name,
+      }))}
       initial={{
         id: trip.id,
         tripNumber: trip.tripNumber,

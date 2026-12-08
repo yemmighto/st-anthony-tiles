@@ -27,6 +27,13 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         },
         orderBy: { createdAt: "desc" },
       },
+      relatedTrips: {
+        include: {
+          truck: { select: { id: true, serialCode: true } },
+          driver: { select: { id: true, name: true } },
+        },
+        orderBy: { tripDate: "desc" },
+      },
       sales: {
         select: {
           id: true,
@@ -104,6 +111,24 @@ export default async function OrderDetailPage({ params }: { params: Promise<{ id
         order.status !== "cancelled" &&
         order.status !== "closed"
       }
+      canCreateDeliveryTrip={
+        ctx.permissions.has("services.trip.record") &&
+        order.status !== "cancelled" &&
+        order.status !== "closed"
+      }
+      relatedTrips={order.relatedTrips.map((t) => ({
+        id: t.id,
+        tripNumber: t.tripNumber,
+        tripDate: t.tripDate.toISOString(),
+        status: t.status,
+        origin: t.origin,
+        destination: t.destination,
+        truckSerialCode: t.truck.serialCode,
+        driverName: t.driver.name,
+        customerCharge: Number(t.customerCharge),
+        totalTripCost: Number(t.totalTripCost),
+        grossProfit: Number(t.grossProfit),
+      }))}
       deliveries={order.deliveries.map((d) => ({
         id: d.id,
         deliveryNumber: d.deliveryNumber,

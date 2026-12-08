@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "./trips.module.css";
@@ -8,6 +8,13 @@ import { formatNaira } from "@/lib/utils";
 
 type TruckOpt = { id: string; serialCode: string; plateNumber: string | null };
 type DriverOpt = { id: string; name: string; phone: string | null };
+type OrderOpt = {
+  id: string;
+  orderNumber: string;
+  customerName: string;
+  invoiceTotal: number;
+  status: string;
+};
 
 export type TripInitial = {
   id: string;
@@ -40,11 +47,15 @@ export default function TripForm({
   mode,
   trucks,
   drivers,
+  orders,
+  defaultOrderId,
   initial,
 }: {
   mode: "create" | "edit";
   trucks: TruckOpt[];
   drivers: DriverOpt[];
+  orders: OrderOpt[];
+  defaultOrderId?: string | null;
   initial?: TripInitial;
 }) {
   const router = useRouter();
@@ -88,8 +99,29 @@ export default function TripForm({
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
 
+  // ── Order picker state ──
+  const [relatedOrderId, setRelatedOrderId] = useState(
+    initial?.relatedOrderId ?? defaultOrderId ?? ""
+  );
+  const [orderSearch, setOrderSearch] = useState("");
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedOrder = orders.find((o) => o.id === relatedOrderId) ?? null;
+
+  const filteredOrders = useMemo(() => {
+    const q = orderSearch.trim().toLowerCase();
+    if (!q) return orders.slice(0, 20);
+    return orders
+      .filter(
+        (o) =>
+          o.orderNumber.toLowerCase().includes(q) ||
+          o.customerName.toLowerCase().includes(q) ||
+          String(o.invoiceTotal).includes(q)
+      )
+      .slice(0, 20);
+  }, [orderSearch, orders]);
 
   // ── Live P&L preview ──
   const charge = Number(customerCharge) || 0;
@@ -119,7 +151,7 @@ export default function TripForm({
       origin: origin.trim(),
       destination: destination.trim(),
       distanceKm: distanceKm ? Number(distanceKm) : null,
-      relatedOrderId: null,
+      relatedOrderId: relatedOrderId || null,
       customerCharge: charge,
       paidAmount: paid,
       driverSalary: salary,
@@ -266,6 +298,72 @@ export default function TripForm({
             </div>
           </div>
 
+          {/* Order picker */}
+          <div className={styles.field} style={{ position: "relative" }}>
+            <label className={styles.label}>Linked order (optional)</label>
+            {selectedOrder ? (
+              <div className={styles.selectedOrder}>
+                <div className={styles.selectedOrderInfo}>
+                  <div>
+                    <strong>{selectedOrder.orderNumber}</strong>{" "}
+                    · {selectedOrder.customerName}
+                  </div>
+                  <div className={styles.muted} style={{ fontSize: 12 }}>
+                    {formatNaira(selectedOrder.invoiceTotal)} · {selectedOrder.status}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={styles.selectedOrderClear}
+                  onClick={() => setRelatedOrderId("")}
+                >
+                  Clear
+                </button>
+              </div>
+            ) : (
+              <>
+                <input
+                  className={styles.input}
+                  placeholder="Search orders by number, customer, or amount…"
+                  value={orderSearch}
+                  onChange={(e) => setOrderSearch(e.target.value)}
+                />
+                {orderSearch.length > 0 && (
+                  <div className={styles.orderDropdown}>
+                    {filteredOrders.length === 0 ? (
+                      <div className={styles.orderEmpty}>No matching orders</div>
+                    ) : (
+                      filteredOrders.map((o) => (
+                        <button
+                          key={o.id}
+                          type="button"
+                          className={styles.orderOption}
+                          onClick={() => {
+                            setRelatedOrderId(o.id);
+                            setOrderSearch("");
+                          }}
+                        >
+                          <div>
+                            <strong>{o.orderNumber}</strong> · {o.customerName}
+                          </div>
+                          <div
+                            className={styles.muted}
+                            style={{ fontSize: 12, marginTop: 2 }}
+                          >
+                            {formatNaira(o.invoiceTotal)} · {o.status}
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+                <div className={styles.hint}>
+                  Leave empty for a pure truck-rental trip with no linked order.
+                </div>
+              </>
+            )}
+          </div>
+
           <div className={styles.field}>
             <label className={styles.label}>Status</label>
             <select
@@ -385,7 +483,6 @@ export default function TripForm({
             </div>
           </div>
 
-          {/* Live P&L preview */}
           <div className={styles.previewBox}>
             <div className={styles.previewLabel}>Live profit preview</div>
             <div className={styles.previewRow}>
