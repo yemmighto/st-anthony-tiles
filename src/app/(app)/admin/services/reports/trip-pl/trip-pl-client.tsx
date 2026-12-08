@@ -26,9 +26,10 @@ type TripRow = {
   grossProfit: number;
   paidAmount: number;
   balanceDue: number;
+  relatedOrder: { id: string; orderNumber: string } | null;
 };
 
-type Totals = Omit<TripRow, "id" | "tripNumber" | "tripDate" | "status" | "truck" | "driver" | "origin" | "destination" | "fuelLitres">;
+type Totals = Omit<TripRow, "id" | "tripNumber" | "tripDate" | "status" | "truck" | "driver" | "origin" | "destination" | "fuelLitres" | "relatedOrder">;
 
 type Filters = {
   from?: string;
@@ -36,6 +37,7 @@ type Filters = {
   truckId?: string;
   driverId?: string;
   status?: string;
+  relatedOnly?: string;
 };
 
 export default function TripPLClient({
@@ -59,6 +61,7 @@ export default function TripPLClient({
   const [truckId, setTruckId] = useState(initialFilters.truckId ?? "");
   const [driverId, setDriverId] = useState(initialFilters.driverId ?? "");
   const [status, setStatus] = useState(initialFilters.status ?? "");
+  const [relatedOnly, setRelatedOnly] = useState(initialFilters.relatedOnly ?? "");
 
   function applyFilters(e: React.FormEvent) {
     e.preventDefault();
@@ -68,6 +71,7 @@ export default function TripPLClient({
     if (truckId) params.set("truckId", truckId);
     if (driverId) params.set("driverId", driverId);
     if (status) params.set("status", status);
+    if (relatedOnly === "1") params.set("relatedOnly", "1");
     const qs = params.toString();
     router.push(`/admin/services/reports/trip-pl${qs ? "?" + qs : ""}`);
   }
@@ -78,6 +82,7 @@ export default function TripPLClient({
     setTruckId("");
     setDriverId("");
     setStatus("");
+    setRelatedOnly("");
     router.push("/admin/services/reports/trip-pl");
   }
 
@@ -195,6 +200,25 @@ export default function TripPLClient({
             <option value="paid">Paid</option>
           </select>
         </div>
+        <div className={styles.filterField}>
+          <label className={styles.filterLabel}>&nbsp;</label>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              height: 36,
+              fontSize: 13,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={relatedOnly === "1"}
+              onChange={(e) => setRelatedOnly(e.target.checked ? "1" : "")}
+            />
+            Linked to order
+          </label>
+        </div>
         <div className={styles.filterActions}>
           <button type="submit" className={styles.primaryBtn}>
             Apply
@@ -224,6 +248,7 @@ export default function TripPLClient({
                 <th>Truck</th>
                 <th>Driver</th>
                 <th>Status</th>
+                <th>Linked order</th>
                 <th className={styles.num}>Revenue</th>
                 <th className={styles.num}>Salary</th>
                 <th className={styles.num}>Dispatch</th>
@@ -259,6 +284,18 @@ export default function TripPLClient({
                   <td>
                     <span className={statusBadgeClass(t.status)}>{t.status}</span>
                   </td>
+                  <td>
+                    {t.relatedOrder ? (
+                      <Link
+                        href={`/orders/${t.relatedOrder.id}`}
+                        className={styles.link}
+                      >
+                        {t.relatedOrder.orderNumber}
+                      </Link>
+                    ) : (
+                      <span className={styles.muted}>—</span>
+                    )}
+                  </td>
                   <td className={styles.num}>{formatNaira(t.customerCharge)}</td>
                   <td className={styles.num}>{formatNaira(t.driverSalary)}</td>
                   <td className={styles.num}>{formatNaira(t.dispatchFee)}</td>
@@ -289,7 +326,7 @@ export default function TripPLClient({
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={6}>TOTAL ({trips.length} trips)</td>
+                <td colSpan={7}>TOTAL ({trips.length} trips)</td>
                 <td className={styles.num}>{formatNaira(totals.customerCharge)}</td>
                 <td className={styles.num}>{formatNaira(totals.driverSalary)}</td>
                 <td className={styles.num}>{formatNaira(totals.dispatchFee)}</td>

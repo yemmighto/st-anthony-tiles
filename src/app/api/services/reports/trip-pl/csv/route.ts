@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
   const truckId = sp.get("truckId") || undefined;
   const driverId = sp.get("driverId") || undefined;
   const status = sp.get("status") || undefined;
+  const relatedOnly = sp.get("relatedOnly") || undefined;
 
   const dateFilter =
     from || to
@@ -39,10 +40,12 @@ export async function GET(req: NextRequest) {
       ...(truckId ? { truckId } : {}),
       ...(driverId ? { driverId } : {}),
       ...(status ? { status } : {}),
+      ...(relatedOnly === "1" ? { relatedOrderId: { not: null } } : {}),
     },
     include: {
       truck: { select: { serialCode: true } },
       driver: { select: { name: true } },
+      relatedOrder: { select: { orderNumber: true } },
     },
     orderBy: [{ tripDate: "desc" }, { createdAt: "desc" }],
     take: 5000,
@@ -52,6 +55,7 @@ export async function GET(req: NextRequest) {
     "Trip #",
     "Date",
     "Status",
+    "Linked Order",
     "Truck",
     "Driver",
     "Origin",
@@ -78,6 +82,7 @@ export async function GET(req: NextRequest) {
       t.tripNumber,
       t.tripDate.toISOString().slice(0, 10),
       t.status,
+      t.relatedOrder?.orderNumber ?? "",
       t.truck.serialCode,
       t.driver.name,
       t.origin,

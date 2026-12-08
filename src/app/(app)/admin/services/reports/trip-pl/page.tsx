@@ -8,6 +8,7 @@ type SearchParams = Promise<{
   truckId?: string;
   driverId?: string;
   status?: string;
+  relatedOnly?: string;
 }>;
 
 export default async function TripPLPage({
@@ -16,7 +17,7 @@ export default async function TripPLPage({
   searchParams: SearchParams;
 }) {
   const ctx = await requirePagePermission("services.reports.view");
-  const { from, to, truckId, driverId, status } = await searchParams;
+  const { from, to, truckId, driverId, status, relatedOnly } = await searchParams;
 
   const dateFilter =
     from || to
@@ -34,6 +35,7 @@ export default async function TripPLPage({
     ...(truckId ? { truckId } : {}),
     ...(driverId ? { driverId } : {}),
     ...(status ? { status } : {}),
+    ...(relatedOnly === "1" ? { relatedOrderId: { not: null } } : {}),
   };
 
   const [trips, trucks, drivers] = await Promise.all([
@@ -42,6 +44,7 @@ export default async function TripPLPage({
       include: {
         truck: { select: { id: true, serialCode: true } },
         driver: { select: { id: true, name: true } },
+        relatedOrder: { select: { id: true, orderNumber: true } },
       },
       orderBy: [{ tripDate: "desc" }, { createdAt: "desc" }],
       take: 1000,
@@ -88,7 +91,7 @@ export default async function TripPLPage({
 
   // Build CSV URL from current filters
   const paramsString = new URLSearchParams(
-    Object.entries({ from, to, truckId, driverId, status }).filter(
+    Object.entries({ from, to, truckId, driverId, status, relatedOnly }).filter(
       ([, v]) => v
     ) as [string, string][]
   ).toString();
@@ -103,6 +106,7 @@ export default async function TripPLPage({
         status: t.status,
         truck: t.truck,
         driver: t.driver,
+        relatedOrder: t.relatedOrder,
         origin: t.origin,
         destination: t.destination,
         customerCharge: Number(t.customerCharge),
@@ -120,7 +124,7 @@ export default async function TripPLPage({
       totals={totals}
       trucks={trucks}
       drivers={drivers}
-      initialFilters={{ from, to, truckId, driverId, status }}
+      initialFilters={{ from, to, truckId, driverId, status, relatedOnly }}
       csvHref={csvHref}
     />
   );
