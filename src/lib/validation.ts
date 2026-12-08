@@ -43,6 +43,7 @@ export const variantSchema = z.object({
   design: z.string().optional().nullable(),
   size: z.string().optional().nullable(),
   baseUnit: z.string().min(1).default("piece"),
+  piecesPerCarton: z.coerce.number().int().positive().optional().nullable(),
   purchaseCost: z.coerce.number().nonnegative().optional().nullable(),
   retailPrice: z.coerce.number().nonnegative().optional().nullable(),
   wholesalePrice: z.coerce.number().nonnegative().optional().nullable(),

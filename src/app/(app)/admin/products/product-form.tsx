@@ -15,6 +15,7 @@ export type VariantState = {
   design: string;
   size: string;
   baseUnit: string;
+  piecesPerCarton: string;
   purchaseCost: string;
   retailPrice: string;
   wholesalePrice: string;
@@ -37,6 +38,7 @@ export type ProductInitial = {
     design: string | null;
     size: string | null;
     baseUnit: string;
+    piecesPerCarton: number | null;
     purchaseCost: number | null;
     retailPrice: number | null;
     wholesalePrice: number | null;
@@ -52,6 +54,7 @@ const emptyVariant = (): VariantState => ({
   design: "",
   size: "",
   baseUnit: "piece",
+  piecesPerCarton: "",
   purchaseCost: "",
   retailPrice: "",
   wholesalePrice: "",
@@ -86,6 +89,7 @@ export default function ProductForm({
           design: v.design ?? "",
           size: v.size ?? "",
           baseUnit: v.baseUnit,
+          piecesPerCarton: v.piecesPerCarton != null ? String(v.piecesPerCarton) : "",
           purchaseCost: v.purchaseCost != null ? String(v.purchaseCost) : "",
           retailPrice: v.retailPrice != null ? String(v.retailPrice) : "",
           wholesalePrice: v.wholesalePrice != null ? String(v.wholesalePrice) : "",
@@ -132,6 +136,10 @@ export default function ProductForm({
             design: v.design || null,
             size: v.size || null,
             baseUnit: v.baseUnit || "piece",
+            piecesPerCarton:
+              v.piecesPerCarton.trim() === ""
+                ? null
+                : Number(v.piecesPerCarton) || null,
             purchaseCost: v.purchaseCost === "" ? null : Number(v.purchaseCost),
             retailPrice: v.retailPrice === "" ? null : Number(v.retailPrice),
             wholesalePrice: v.wholesalePrice === "" ? null : Number(v.wholesalePrice),
@@ -187,6 +195,10 @@ export default function ProductForm({
               design: v.design || null,
               size: v.size || null,
               baseUnit: v.baseUnit,
+              piecesPerCarton:
+                v.piecesPerCarton.trim() === ""
+                  ? null
+                  : Number(v.piecesPerCarton) || null,
               purchaseCost: v.purchaseCost === "" ? null : Number(v.purchaseCost),
               retailPrice: v.retailPrice === "" ? null : Number(v.retailPrice),
               wholesalePrice: v.wholesalePrice === "" ? null : Number(v.wholesalePrice),
@@ -206,6 +218,10 @@ export default function ProductForm({
               design: v.design || null,
               size: v.size || null,
               baseUnit: v.baseUnit,
+              piecesPerCarton:
+                v.piecesPerCarton.trim() === ""
+                  ? null
+                  : Number(v.piecesPerCarton) || null,
               purchaseCost: v.purchaseCost === "" ? null : Number(v.purchaseCost),
               retailPrice: v.retailPrice === "" ? null : Number(v.retailPrice),
               wholesalePrice: v.wholesalePrice === "" ? null : Number(v.wholesalePrice),
@@ -318,6 +334,18 @@ export default function ProductForm({
                   <div className={styles.field}>
                     <label className={styles.label}>Base unit</label>
                     <input className={styles.input} value={v.baseUnit} onChange={(e) => updateVariant(i, { baseUnit: e.target.value })} placeholder="carton" />
+                  </div>
+                  <div className={styles.field}>
+                    <label className={styles.label}>Pieces per carton</label>
+                    <input
+                      className={styles.input}
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={v.piecesPerCarton}
+                      onChange={(e) => updateVariant(i, { piecesPerCarton: e.target.value })}
+                      placeholder="e.g. 10 (blank = carton-only)"
+                    />
                   </div>
                   <div className={styles.field}>
                     <label className={styles.label}>Colour</label>

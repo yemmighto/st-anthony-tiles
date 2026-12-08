@@ -270,6 +270,7 @@ model ProductVariant {
   design         String?
   size           String?
   baseUnit       String   @default("piece")
+  piecesPerCarton Int?    // N pieces per carton; null = carton-only (legacy)
   purchaseCost   Decimal? @db.Decimal(14, 2)
   retailPrice    Decimal? @db.Decimal(14, 2)
   wholesalePrice Decimal? @db.Decimal(14, 2)

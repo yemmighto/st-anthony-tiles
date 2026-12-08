@@ -33,6 +33,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         design: input.design === undefined ? undefined : input.design,
         size: input.size === undefined ? undefined : input.size,
         baseUnit: input.baseUnit ?? undefined,
+        piecesPerCarton:
+          input.piecesPerCarton === undefined ? undefined : input.piecesPerCarton,
         purchaseCost: input.purchaseCost === undefined ? undefined : input.purchaseCost,
         retailPrice: input.retailPrice === undefined ? undefined : input.retailPrice,
         wholesalePrice: input.wholesalePrice === undefined ? undefined : input.wholesalePrice,

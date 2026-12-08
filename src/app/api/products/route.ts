@@ -93,6 +93,7 @@ export async function POST(req: NextRequest) {
           design: v.design || null,
           size: v.size || null,
           baseUnit: v.baseUnit,
+          piecesPerCarton: v.piecesPerCarton ?? null,
           purchaseCost: v.purchaseCost ?? null,
           retailPrice: v.retailPrice ?? null,
           wholesalePrice: v.wholesalePrice ?? null,

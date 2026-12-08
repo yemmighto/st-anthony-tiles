@@ -44,6 +44,7 @@ export default async function EditProductPage({ params }: { params: Promise<{ id
           design: v.design,
           size: v.size,
           baseUnit: v.baseUnit,
+          piecesPerCarton: v.piecesPerCarton ?? null,
           purchaseCost: v.purchaseCost ? Number(v.purchaseCost) : null,
           retailPrice: v.retailPrice ? Number(v.retailPrice) : null,
           wholesalePrice: v.wholesalePrice ? Number(v.wholesalePrice) : null,
