@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "prisma migrate deploy && prisma generate && next build",
     "start": "next start",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
@@ -13,7 +13,7 @@
     "test:acceptance": "tsx tests/acceptance.ts",
     "test:acceptance:ci": "TEST_BASE_URL=http://localhost:3000 tsx tests/acceptance.ts",
     "type-check": "tsc --noEmit",
-    "ci": "prisma generate && tsc --noEmit && next build"
+    "ci": "prisma migrate deploy && prisma generate && tsc --noEmit && next build"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
