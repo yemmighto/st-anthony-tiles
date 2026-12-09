@@ -667,10 +667,15 @@ model GoodsReceiptLine {
   goodsReceiptId      String
   purchaseOrderLineId String
   productVariantId    String
+  // acceptedQty/damagedQty are in PIECES for piece-tracked variants,
+  // in base units for legacy variants (piecesPerCarton = null).
   acceptedQty         Decimal @db.Decimal(14, 3)
   damagedQty          Decimal @default(0) @db.Decimal(14, 3)
-  unitCost            Decimal @db.Decimal(14, 2)
+  // unitCost is PER PIECE (or per base unit for legacy). Extra precision
+  // needed because cartonCost / ppc is rarely a clean 2dp number.
+  unitCost            Decimal @db.Decimal(18, 6)
   allocatedCost       Decimal @default(0) @db.Decimal(14, 2)
+  piecesPerCartonSnap Int?
   notes               String?
 
   goodsReceipt        GoodsReceipt         @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)

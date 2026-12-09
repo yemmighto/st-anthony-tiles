@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../purchases.module.css";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
 import ReceiveModal from "./receive-modal";
 
 type PO = {
@@ -24,6 +25,7 @@ type Line = {
   productName: string;
   sku: string;
   baseUnit: string;
+  piecesPerCarton: number | null;
   orderedQty: number;
   unitCost: number;
   receivedQty: number;
@@ -137,9 +139,17 @@ export default function PODetailClient({
                   <div className={styles.muted}>{l.sku} · {l.baseUnit}</div>
                 </td>
                 <td className={styles.num}>{l.orderedQty}</td>
-                <td className={styles.num}>{l.receivedQty}</td>
-                <td className={styles.num}>{l.damagedQty}</td>
-                <td className={styles.num}>{l.outstandingQty}</td>
+                <td className={styles.num}>
+                  {formatStock(l.receivedQty, l.piecesPerCarton, l.baseUnit)}
+                </td>
+                <td className={styles.num}>
+                  {l.damagedQty > 0
+                    ? formatStock(l.damagedQty, l.piecesPerCarton, l.baseUnit)
+                    : "—"}
+                </td>
+                <td className={styles.num}>
+                  {formatStock(l.outstandingQty, l.piecesPerCarton, l.baseUnit)}
+                </td>
                 <td className={styles.num}>{formatNaira(l.unitCost)}</td>
                 <td className={styles.num}>{formatNaira(l.orderedQty * l.unitCost)}</td>
               </tr>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../../../purchases.module.css";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
 
 type Receipt = {
   id: string;
@@ -30,10 +31,11 @@ type Line = {
   productName: string;
   sku: string;
   baseUnit: string;
-  acceptedQty: number;
+  acceptedQty: number; // in pieces for piece-tracked, base units otherwise
   damagedQty: number;
-  unitCost: number;
+  unitCost: number; // per PIECE for piece-tracked, per base unit otherwise
   allocatedCost: number;
+  piecesPerCartonSnap?: number | null; // null/undefined for legacy variants
 };
 
 export default function ReceiptDetailClient({
@@ -153,18 +155,46 @@ export default function ReceiptDetailClient({
           </thead>
           <tbody>
             {lines.map((l) => {
-              const landed = l.acceptedQty > 0 ? l.unitCost + l.allocatedCost / l.acceptedQty : l.unitCost;
+              const ppc = l.piecesPerCartonSnap ?? null;
+              const landedPerUnit =
+                l.acceptedQty > 0
+                  ? l.unitCost + l.allocatedCost / l.acceptedQty
+                  : l.unitCost;
+              // Show per-carton values for piece-tracked variants so the
+              // numbers match what the user saw on the PO / supplier quote.
+              const unitCostDisplay = ppc != null ? l.unitCost * ppc : l.unitCost;
+              const landedDisplay = ppc != null ? landedPerUnit * ppc : landedPerUnit;
+              const qtySuffix = ppc != null ? " /ctn" : "";
               return (
                 <tr key={l.id}>
                   <td>
                     <strong>{l.productName}</strong>
-                    <div className={styles.muted}>{l.sku} · {l.baseUnit}</div>
+                    <div className={styles.muted}>
+                      {l.sku} · {l.baseUnit}
+                      {ppc != null ? ` (${ppc}/ctn)` : ""}
+                    </div>
                   </td>
-                  <td className={styles.num}>{l.acceptedQty}</td>
-                  <td className={styles.num}>{l.damagedQty > 0 ? l.damagedQty : "—"}</td>
-                  <td className={styles.num}>{formatNaira(l.unitCost)}</td>
-                  <td className={styles.num}>{l.allocatedCost > 0 ? formatNaira(l.allocatedCost) : "—"}</td>
-                  <td className={styles.num}><strong>{formatNaira(landed)}</strong></td>
+                  <td className={styles.num}>
+                    {formatStock(l.acceptedQty, ppc, l.baseUnit)}
+                  </td>
+                  <td className={styles.num}>
+                    {l.damagedQty > 0
+                      ? formatStock(l.damagedQty, ppc, l.baseUnit)
+                      : "—"}
+                  </td>
+                  <td className={styles.num}>
+                    {formatNaira(unitCostDisplay)}
+                    {qtySuffix}
+                  </td>
+                  <td className={styles.num}>
+                    {l.allocatedCost > 0 ? formatNaira(l.allocatedCost) : "—"}
+                  </td>
+                  <td className={styles.num}>
+                    <strong>
+                      {formatNaira(landedDisplay)}
+                      {qtySuffix}
+                    </strong>
+                  </td>
                 </tr>
               );
             })}

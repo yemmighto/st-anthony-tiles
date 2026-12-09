@@ -15,7 +15,12 @@ export default async function PurchaseDetailPage({ params }: { params: Promise<{
       lines: {
         include: {
           productVariant: {
-            select: { sku: true, baseUnit: true, product: { select: { name: true } } },
+            select: {
+              sku: true,
+              baseUnit: true,
+              piecesPerCarton: true,
+              product: { select: { name: true } },
+            },
           },
           receiptLines: {
             where: { goodsReceipt: { status: "confirmed" } },
@@ -44,18 +49,32 @@ export default async function PurchaseDetailPage({ params }: { params: Promise<{
         destinationCode: po.destinationLocation?.code ?? null,
       }}
       lines={po.lines.map((l) => {
-        const receivedQty = l.receiptLines.reduce((s, r) => s + Number(r.acceptedQty), 0);
-        const damagedQty = l.receiptLines.reduce((s, r) => s + Number(r.damagedQty), 0);
+        const ppc = l.productVariant.piecesPerCarton ?? null;
+        // acceptedQty / damagedQty on receipt lines are in PIECES (or base
+        // units for legacy). Sum them first, then compare in matching units.
+        const receivedQty = l.receiptLines.reduce(
+          (s, r) => s + Number(r.acceptedQty),
+          0
+        );
+        const damagedQty = l.receiptLines.reduce(
+          (s, r) => s + Number(r.damagedQty),
+          0
+        );
+        const orderedInPieces =
+          ppc != null && ppc > 0
+            ? Number(l.orderedQty) * ppc
+            : Number(l.orderedQty);
         return {
           id: l.id,
           productName: l.productVariant.product.name,
           sku: l.productVariant.sku,
           baseUnit: l.productVariant.baseUnit,
+          piecesPerCarton: ppc,
           orderedQty: Number(l.orderedQty),
           unitCost: Number(l.unitCost),
           receivedQty,
           damagedQty,
-          outstandingQty: Math.max(0, Number(l.orderedQty) - receivedQty),
+          outstandingQty: Math.max(0, orderedInPieces - receivedQty),
         };
       })}
       receipts={po.goodsReceipts.map((r) => ({

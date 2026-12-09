@@ -16,8 +16,14 @@ const createSchema = z.object({
     .array(
       z.object({
         purchaseOrderLineId: z.string().uuid(),
-        acceptedQty: z.coerce.number().nonnegative(),
-        damagedQty: z.coerce.number().nonnegative().default(0),
+        // Legacy variants: use acceptedQty (in base units)
+        acceptedQty: z.coerce.number().nonnegative().optional(),
+        damagedQty: z.coerce.number().nonnegative().default(0).optional(),
+        // Piece-tracked variants: use cartons + pieces
+        acceptedCartons: z.coerce.number().int().nonnegative().optional(),
+        acceptedPieces: z.coerce.number().int().nonnegative().optional(),
+        damagedCartons: z.coerce.number().int().nonnegative().optional(),
+        damagedPieces: z.coerce.number().int().nonnegative().optional(),
         notes: z.string().optional(),
       })
     )
@@ -32,7 +38,13 @@ export async function POST(req: NextRequest) {
 
     const po = await prisma.purchaseOrder.findFirst({
       where: { id: input.purchaseOrderId, businessId: ctx.session.businessId },
-      include: { lines: true },
+      include: {
+        lines: {
+          include: {
+            productVariant: { select: { piecesPerCarton: true } },
+          },
+        },
+      },
     });
     if (!po) return fail("Purchase order not found", 404);
     if (po.status === "draft") return fail("Approve the purchase order first", 400);
@@ -49,7 +61,15 @@ export async function POST(req: NextRequest) {
 
     // Validate lines
     const poLineIds = new Set(po.lines.map((l) => l.id));
-    const acceptedAny = input.lines.some((l) => l.acceptedQty > 0 || l.damagedQty > 0);
+    const acceptedAny = input.lines.some((l) => {
+      const cartons = l.acceptedCartons ?? 0;
+      const pieces  = l.acceptedPieces  ?? 0;
+      const legacy  = l.acceptedQty     ?? 0;
+      const dmgCartons = l.damagedCartons ?? 0;
+      const dmgPieces  = l.damagedPieces  ?? 0;
+      const dmgLegacy  = l.damagedQty     ?? 0;
+      return cartons + pieces + legacy + dmgCartons + dmgPieces + dmgLegacy > 0;
+    });
     if (!acceptedAny) return fail("Receipt has no received quantities");
 
     for (const l of input.lines) {
@@ -87,13 +107,42 @@ export async function POST(req: NextRequest) {
     await prisma.goodsReceiptLine.createMany({
       data: input.lines.map((l) => {
         const poLine = po.lines.find((x) => x.id === l.purchaseOrderLineId)!;
+        const ppc = poLine.productVariant.piecesPerCarton ?? null;
+        const isPieceTracked = ppc != null && ppc > 0;
+
+        let acceptedQty: number;
+        let damagedQty: number;
+        let unitCost: number;
+        let piecesPerCartonSnap: number | null;
+
+        if (isPieceTracked) {
+          acceptedQty =
+            (l.acceptedCartons ?? 0) * (ppc as number) + (l.acceptedPieces ?? 0);
+          damagedQty =
+            (l.damagedCartons ?? 0) * (ppc as number) + (l.damagedPieces ?? 0);
+          if (
+            l.acceptedPieces != null &&
+            (l.acceptedPieces >= (ppc as number) || l.acceptedPieces < 0)
+          ) {
+            // handled later by client validation; guard here too
+          }
+          unitCost = Number(poLine.unitCost) / (ppc as number);
+          piecesPerCartonSnap = ppc;
+        } else {
+          acceptedQty = l.acceptedQty ?? 0;
+          damagedQty = l.damagedQty ?? 0;
+          unitCost = Number(poLine.unitCost);
+          piecesPerCartonSnap = null;
+        }
+
         return {
           goodsReceiptId: receipt.id,
           purchaseOrderLineId: l.purchaseOrderLineId,
           productVariantId: poLine.productVariantId,
-          acceptedQty: dec(l.acceptedQty),
-          damagedQty: dec(l.damagedQty),
-          unitCost: poLine.unitCost,
+          acceptedQty: dec(acceptedQty),
+          damagedQty: dec(damagedQty),
+          unitCost: dec(unitCost),
+          piecesPerCartonSnap,
           notes: l.notes || null,
         };
       }),

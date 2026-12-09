@@ -54,6 +54,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         damagedQty: Number(l.damagedQty),
         unitCost: Number(l.unitCost),
         allocatedCost: Number(l.allocatedCost),
+        piecesPerCartonSnap: l.piecesPerCartonSnap,
       })),
     });
   } catch (e) {

@@ -63,7 +63,15 @@ export async function confirmGoodsReceipt(
     where: { id: receiptId, businessId },
     include: {
       lines: true,
-      purchaseOrder: { include: { lines: true } },
+      purchaseOrder: {
+        include: {
+          lines: {
+            include: {
+              productVariant: { select: { piecesPerCarton: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!receipt) throw new PurchaseError("Receipt not found", 404);
@@ -204,7 +212,9 @@ export async function confirmGoodsReceipt(
   });
 
   // ── Update PO status based on total received qty ──
-  // Load PO lines with received totals
+  // received is in PIECES (GoodsReceiptLine.acceptedQty semantics);
+  // orderedQty is in CARTONS. Convert ordered to pieces for piece variants
+  // using the variant's current piecesPerCarton.
   const poLines = receipt.purchaseOrder.lines;
   let allReceived = true;
   let anyReceived = false;
@@ -217,9 +227,13 @@ export async function confirmGoodsReceipt(
       _sum: { acceptedQty: true },
     });
     const received = Number(receivedAgg._sum.acceptedQty ?? 0);
-    const ordered = Number(poLine.orderedQty);
+    const ppc = poLine.productVariant?.piecesPerCarton ?? null;
+    const orderedInUnits =
+      ppc != null && ppc > 0
+        ? Number(poLine.orderedQty) * ppc
+        : Number(poLine.orderedQty);
     if (received > 0) anyReceived = true;
-    if (received + 0.001 < ordered) allReceived = false;
+    if (received + 0.001 < orderedInUnits) allReceived = false;
   }
   const newPoStatus = allReceived ? "received" : anyReceived ? "partially_received" : "approved";
   await tx.purchaseOrder.update({

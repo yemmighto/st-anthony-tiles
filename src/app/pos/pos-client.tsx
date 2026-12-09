@@ -658,18 +658,6 @@ export default function PosClient({
                   </div>
                 )}
 
-                {l.piecesPerCarton != null && (
-                  <div
-                    style={{
-                      fontSize: 11,
-                      color: "var(--color-text-muted)",
-                      marginTop: 2,
-                      marginBottom: 2,
-                    }}
-                  >
-                    Available: {formatStock(l.stockAvailable, l.piecesPerCarton, "carton")}
-                  </div>
-                )}
 
                 {l.piecesPerCarton == null ? (
                   <div className={styles.priceEdit}>

@@ -59,6 +59,7 @@ export default async function ReceiptDetailPage({
         damagedQty: Number(l.damagedQty),
         unitCost: Number(l.unitCost),
         allocatedCost: Number(l.allocatedCost),
+        piecesPerCartonSnap: l.piecesPerCartonSnap,
       }))}
       canConfirm={ctx.permissions.has("purchase.create")}
     />
