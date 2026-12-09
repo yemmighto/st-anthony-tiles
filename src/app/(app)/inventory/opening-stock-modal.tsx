@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import styles from "./inventory.module.css";
+import { PieceCounter } from "./piece-counter";
+import { formatStock } from "@/lib/stock-format";
 
 type Location = { id: string; name: string; code: string; type: string };
 type Variant = {
@@ -10,6 +12,7 @@ type Variant = {
   colour: string | null;
   size: string | null;
   baseUnit: string;
+  piecesPerCarton: number | null;
   product: { id: string; name: string };
 };
 
@@ -25,6 +28,8 @@ export default function OpeningStockModal({
   const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [cartons, setCartons] = useState(0);
+  const [pieces, setPieces] = useState(0);
   const [notes, setNotes] = useState("");
 
   const [variantQuery, setVariantQuery] = useState("");
@@ -34,7 +39,9 @@ export default function OpeningStockModal({
 
   useEffect(() => {
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/product-variants?q=${encodeURIComponent(variantQuery)}`);
+      const res = await fetch(
+        `/api/product-variants?q=${encodeURIComponent(variantQuery)}`
+      );
       const json = await res.json();
       setVariants(json.data || []);
     }, 180);
@@ -42,29 +49,52 @@ export default function OpeningStockModal({
   }, [variantQuery]);
 
   const selected = variants.find((v) => v.id === variantId);
+  const ppc: number | null = selected?.piecesPerCarton ?? null;
+  const isPieceTracked = ppc != null && ppc > 0;
+
+  useEffect(() => {
+    setCartons(0);
+    setPieces(0);
+    setQuantity("");
+  }, [variantId]);
+
+  const computedQty = isPieceTracked
+    ? cartons * (ppc as number) + pieces
+    : Number(quantity);
+  const qtyValid = Number.isFinite(computedQty) && computedQty > 0;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     if (!variantId) { setError("Pick a product variant"); return; }
     if (!locationId) { setError("Pick a branch"); return; }
-    const qty = Number(quantity);
-    if (!Number.isFinite(qty) || qty <= 0) { setError("Quantity must be > 0"); return; }
+    if (!qtyValid) { setError("Quantity must be > 0"); return; }
 
     setSaving(true);
     const res = await fetch("/api/inventory/opening", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ locationId, productVariantId: variantId, quantity: qty, notes }),
+      body: JSON.stringify({
+        locationId,
+        productVariantId: variantId,
+        quantity: computedQty,
+        notes,
+      }),
     });
     const json = await res.json();
     setSaving(false);
-    if (!res.ok) { setError(json?.error?.message || "Failed"); return; }
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed");
+      return;
+    }
     onSaved();
   }
 
   return (
-    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className={styles.overlay}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className={styles.modal}>
         <h2 className={styles.modalTitle}>Add opening stock</h2>
         {error && <div className={styles.error}>{error}</div>}
@@ -104,7 +134,9 @@ export default function OpeningStockModal({
               variants.map((v) => (
                 <div
                   key={v.id}
-                  className={`${styles.variantRow} ${variantId === v.id ? styles.selected : ""}`}
+                  className={`${styles.variantRow} ${
+                    variantId === v.id ? styles.selected : ""
+                  }`}
                   onClick={() => setVariantId(v.id)}
                 >
                   <strong>{v.product.name}</strong>
@@ -113,6 +145,7 @@ export default function OpeningStockModal({
                     {v.colour ? ` · ${v.colour}` : ""}
                     {v.size ? ` · ${v.size}` : ""}
                     {` · ${v.baseUnit}`}
+                    {v.piecesPerCarton ? ` (${v.piecesPerCarton}/ctn)` : ""}
                   </span>
                 </div>
               ))
@@ -125,18 +158,37 @@ export default function OpeningStockModal({
             </div>
           )}
 
-          <div className={styles.field} style={{ marginTop: 12 }}>
-            <label className={styles.label}>Quantity</label>
-            <input
-              className={styles.input}
-              type="number"
-              step="0.001"
-              min="0.001"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              placeholder="e.g. 100"
-            />
-          </div>
+          {isPieceTracked && ppc != null ? (
+            <div className={styles.field} style={{ marginTop: 12 }}>
+              <PieceCounter
+                cartons={cartons}
+                pieces={pieces}
+                piecesPerCarton={ppc}
+                onChangeCartons={setCartons}
+                onChangePieces={setPieces}
+              />
+              {computedQty > 0 && (
+                <div className={styles.muted} style={{ marginTop: 6 }}>
+                  Will add{" "}
+                  <strong>{formatStock(computedQty, ppc, selected?.baseUnit ?? "carton")}</strong>{" "}
+                  to opening stock
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className={styles.field} style={{ marginTop: 12 }}>
+              <label className={styles.label}>Quantity</label>
+              <input
+                className={styles.input}
+                type="number"
+                step="0.001"
+                min="0.001"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="e.g. 100"
+              />
+            </div>
+          )}
 
           <div className={styles.field}>
             <label className={styles.label}>Notes (optional)</label>
@@ -149,7 +201,9 @@ export default function OpeningStockModal({
           </div>
 
           <div className={styles.actions}>
-            <button type="button" className={styles.secondaryBtn} onClick={onClose}>Cancel</button>
+            <button type="button" className={styles.secondaryBtn} onClick={onClose}>
+              Cancel
+            </button>
             <button type="submit" className={styles.primaryBtn} disabled={saving}>
               {saving ? "Posting…" : "Post opening stock"}
             </button>

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import styles from "./inventory.module.css";
+import { PieceCounter } from "./piece-counter";
+import { formatStock } from "@/lib/stock-format";
 
 type Location = { id: string; name: string; code: string; type: string };
 type Variant = {
@@ -10,6 +12,7 @@ type Variant = {
   colour: string | null;
   size: string | null;
   baseUnit: string;
+  piecesPerCarton: number | null;
   product: { id: string; name: string };
 };
 
@@ -25,6 +28,8 @@ export default function DamageModal({
   const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
   const [variantId, setVariantId] = useState("");
   const [quantity, setQuantity] = useState("");
+  const [cartons, setCartons] = useState(0);
+  const [pieces, setPieces] = useState(0);
   const [reason, setReason] = useState("");
 
   const [variantQuery, setVariantQuery] = useState("");
@@ -34,7 +39,9 @@ export default function DamageModal({
 
   useEffect(() => {
     const t = setTimeout(async () => {
-      const res = await fetch(`/api/product-variants?q=${encodeURIComponent(variantQuery)}`);
+      const res = await fetch(
+        `/api/product-variants?q=${encodeURIComponent(variantQuery)}`
+      );
       const json = await res.json();
       setVariants(json.data || []);
     }, 180);
@@ -42,8 +49,19 @@ export default function DamageModal({
   }, [variantQuery]);
 
   const selected = variants.find((v) => v.id === variantId);
-  const qtyNum = Number(quantity);
-  const qtyValid = Number.isFinite(qtyNum) && qtyNum > 0;
+  const ppc: number | null = selected?.piecesPerCarton ?? null;
+  const isPieceTracked = ppc != null && ppc > 0;
+
+  useEffect(() => {
+    setCartons(0);
+    setPieces(0);
+    setQuantity("");
+  }, [variantId]);
+
+  const computedQty = isPieceTracked
+    ? cartons * (ppc as number) + pieces
+    : Number(quantity);
+  const qtyValid = Number.isFinite(computedQty) && computedQty > 0;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,7 +69,10 @@ export default function DamageModal({
     if (!locationId) { setError("Pick a branch"); return; }
     if (!variantId) { setError("Pick a product variant"); return; }
     if (!qtyValid) { setError("Quantity must be greater than zero"); return; }
-    if (reason.trim().length < 3) { setError("Reason must be at least 3 characters"); return; }
+    if (reason.trim().length < 3) {
+      setError("Reason must be at least 3 characters");
+      return;
+    }
 
     setSaving(true);
     const res = await fetch("/api/damages", {
@@ -60,18 +81,24 @@ export default function DamageModal({
       body: JSON.stringify({
         locationId,
         productVariantId: variantId,
-        quantity: qtyNum,
+        quantity: computedQty,
         reason: reason.trim(),
       }),
     });
     const json = await res.json();
     setSaving(false);
-    if (!res.ok) { setError(json?.error?.message || "Failed to record damage"); return; }
+    if (!res.ok) {
+      setError(json?.error?.message || "Failed to record damage");
+      return;
+    }
     onSaved();
   }
 
   return (
-    <div className={styles.overlay} onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div
+      className={styles.overlay}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
       <div className={styles.modal}>
         <h2 className={styles.modalTitle}>Record damaged / broken stock</h2>
 
@@ -91,7 +118,9 @@ export default function DamageModal({
               onChange={(e) => setLocationId(e.target.value)}
             >
               {locations.map((l) => (
-                <option key={l.id} value={l.id}>{l.name} ({l.code})</option>
+                <option key={l.id} value={l.id}>
+                  {l.name} ({l.code})
+                </option>
               ))}
             </select>
           </div>
@@ -115,7 +144,9 @@ export default function DamageModal({
               variants.map((v) => (
                 <div
                   key={v.id}
-                  className={`${styles.variantRow} ${variantId === v.id ? styles.selected : ""}`}
+                  className={`${styles.variantRow} ${
+                    variantId === v.id ? styles.selected : ""
+                  }`}
                   onClick={() => setVariantId(v.id)}
                 >
                   <strong>{v.product.name}</strong>
@@ -124,6 +155,7 @@ export default function DamageModal({
                     {v.colour ? ` · ${v.colour}` : ""}
                     {v.size ? ` · ${v.size}` : ""}
                     {` · ${v.baseUnit}`}
+                    {v.piecesPerCarton ? ` (${v.piecesPerCarton}/ctn)` : ""}
                   </span>
                 </div>
               ))
@@ -136,18 +168,37 @@ export default function DamageModal({
             </div>
           )}
 
-          <div className={styles.field} style={{ marginTop: 12 }}>
-            <label className={styles.label}>Quantity damaged *</label>
-            <input
-              className={styles.input}
-              type="number"
-              step="0.001"
-              min="0.001"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              placeholder="e.g. 2"
-            />
-          </div>
+          {isPieceTracked && ppc != null ? (
+            <div className={styles.field} style={{ marginTop: 12 }}>
+              <PieceCounter
+                cartons={cartons}
+                pieces={pieces}
+                piecesPerCarton={ppc}
+                onChangeCartons={setCartons}
+                onChangePieces={setPieces}
+              />
+              {computedQty > 0 && (
+                <div className={styles.muted} style={{ marginTop: 6 }}>
+                  Will remove{" "}
+                  <strong>{formatStock(computedQty, ppc, selected?.baseUnit ?? "carton")}</strong>{" "}
+                  from on-hand
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className={styles.field} style={{ marginTop: 12 }}>
+              <label className={styles.label}>Quantity damaged *</label>
+              <input
+                className={styles.input}
+                type="number"
+                step="0.001"
+                min="0.001"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="e.g. 2"
+              />
+            </div>
+          )}
 
           <div className={styles.field}>
             <label className={styles.label}>Reason *</label>

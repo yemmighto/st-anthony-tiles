@@ -11,6 +11,7 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const locationId = sp.get("locationId") || undefined;
     const q = sp.get("q")?.trim() || "";
+    const variantId = sp.get("variantId") || undefined;
     const lowOnly = sp.get("lowOnly") === "true";
 
     // Enforce branch access
@@ -25,6 +26,7 @@ export async function GET(req: NextRequest) {
       where: {
         locationId: { in: allowedLocationIds },
         location: { businessId: ctx.session.businessId },  // defense-in-depth
+        ...(variantId ? { productVariantId: variantId } : {}),
         ...(q
           ? {
               productVariant: {

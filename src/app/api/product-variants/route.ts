@@ -28,6 +28,7 @@ export async function GET(req: NextRequest) {
         colour: true,
         size: true,
         baseUnit: true,
+        piecesPerCarton: true,
         product: { select: { id: true, name: true } },
       },
       orderBy: { sku: "asc" },
