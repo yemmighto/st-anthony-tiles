@@ -767,10 +767,13 @@ model StockTransferLine {
   id               String  @id @default(uuid())
   transferId       String
   productVariantId String
+  // All quantities below are in PIECES for piece-tracked variants,
+  // in base units for legacy variants (piecesPerCarton = null).
   requestedQty     Decimal @db.Decimal(14, 3)
   dispatchedQty    Decimal @default(0) @db.Decimal(14, 3)
   receivedQty      Decimal @default(0) @db.Decimal(14, 3)
   discrepancyQty   Decimal @default(0) @db.Decimal(14, 3)
+  piecesPerCartonSnap Int?
   notes            String?
 
   transfer       StockTransfer         @relation(fields: [transferId], references: [id], onDelete: Cascade)

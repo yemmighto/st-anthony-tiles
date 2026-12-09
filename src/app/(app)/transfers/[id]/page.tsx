@@ -19,7 +19,12 @@ export default async function TransferDetailPage({ params }: { params: Promise<{
       lines: {
         include: {
           productVariant: {
-            select: { sku: true, baseUnit: true, product: { select: { name: true } } },
+            select: {
+              sku: true,
+              baseUnit: true,
+              piecesPerCarton: true,
+              product: { select: { name: true } },
+            },
           },
         },
       },
@@ -54,6 +59,8 @@ export default async function TransferDetailPage({ params }: { params: Promise<{
         productName: l.productVariant.product.name,
         sku: l.productVariant.sku,
         baseUnit: l.productVariant.baseUnit,
+        piecesPerCarton: l.productVariant.piecesPerCarton,
+        piecesPerCartonSnap: l.piecesPerCartonSnap,
         requestedQty: Number(l.requestedQty),
         dispatchedQty: Number(l.dispatchedQty),
         receivedQty: Number(l.receivedQty),

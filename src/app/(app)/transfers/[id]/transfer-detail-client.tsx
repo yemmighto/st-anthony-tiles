@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../transfers.module.css";
+import { formatStock } from "@/lib/stock-format";
 import DispatchModal from "./dispatch-modal";
 import ReceiveModal from "./receive-modal";
 import ResolveModal from "./resolve-modal";
@@ -30,6 +31,8 @@ type Line = {
   productName: string;
   sku: string;
   baseUnit: string;
+  piecesPerCarton: number | null;
+  piecesPerCartonSnap: number | null;
   requestedQty: number;
   dispatchedQty: number;
   receivedQty: number;
@@ -200,12 +203,20 @@ export default function TransferDetailClient({
                     <strong>{l.productName}</strong>
                     <div className={styles.muted}>{l.sku} · {l.baseUnit}</div>
                   </td>
-                  <td className={styles.num}>{l.requestedQty}</td>
-                  <td className={styles.num}>{l.dispatchedQty}</td>
-                  <td className={styles.num}>{l.receivedQty}</td>
+                  <td className={styles.num}>
+                    {formatStock(l.requestedQty, l.piecesPerCartonSnap ?? l.piecesPerCarton, l.baseUnit)}
+                  </td>
+                  <td className={styles.num}>
+                    {formatStock(l.dispatchedQty, l.piecesPerCartonSnap ?? l.piecesPerCarton, l.baseUnit)}
+                  </td>
+                  <td className={styles.num}>
+                    {formatStock(l.receivedQty, l.piecesPerCartonSnap ?? l.piecesPerCarton, l.baseUnit)}
+                  </td>
                   <td className={styles.num}>
                     {outstanding > 0.001 ? (
-                      <span style={{ color: "var(--color-danger-fg)", fontWeight: 600 }}>{outstanding}</span>
+                      <span style={{ color: "var(--color-danger-fg)", fontWeight: 600 }}>
+                        {formatStock(outstanding, l.piecesPerCartonSnap ?? l.piecesPerCarton, l.baseUnit)}
+                      </span>
                     ) : (
                       <span className={styles.muted}>—</span>
                     )}

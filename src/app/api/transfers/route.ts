@@ -14,7 +14,9 @@ const createSchema = z.object({
     .array(
       z.object({
         productVariantId: z.string().uuid(),
-        requestedQty: z.coerce.number().positive(),
+        requestedQty: z.coerce.number().positive().optional(),
+        requestedCartons: z.coerce.number().int().nonnegative().optional(),
+        requestedPieces: z.coerce.number().int().nonnegative().optional(),
         notes: z.string().optional(),
       })
     )
@@ -95,8 +97,9 @@ export async function POST(req: NextRequest) {
     const variantIds = input.lines.map((l) => l.productVariantId);
     const found = await prisma.productVariant.findMany({
       where: { id: { in: variantIds }, product: { businessId: ctx.session.businessId } },
-      select: { id: true },
+      select: { id: true, piecesPerCarton: true },
     });
+    const variantPpcMap = new Map(found.map((v) => [v.id, v.piecesPerCarton]));
     if (found.length !== new Set(variantIds).size) {
       return fail("One or more product variants are invalid", 400);
     }
@@ -124,12 +127,29 @@ export async function POST(req: NextRequest) {
     });
 
     await prisma.stockTransferLine.createMany({
-      data: input.lines.map((l) => ({
-        transferId: transfer.id,
-        productVariantId: l.productVariantId,
-        requestedQty: dec(l.requestedQty),
-        notes: l.notes || null,
-      })),
+      data: input.lines.map((l) => {
+        const ppc = variantPpcMap.get(l.productVariantId) ?? null;
+        const isPiece = ppc != null && ppc > 0;
+        let requestedQty: number;
+        let piecesPerCartonSnap: number | null;
+        if (isPiece) {
+          requestedQty = (l.requestedCartons ?? 0) * (ppc as number) + (l.requestedPieces ?? 0);
+          piecesPerCartonSnap = ppc;
+          if (requestedQty <= 0) {
+            throw new Error(`Piece variant line must have positive requested cartons/pieces`);
+          }
+        } else {
+          requestedQty = l.requestedQty ?? 0;
+          piecesPerCartonSnap = null;
+        }
+        return {
+          transferId: transfer.id,
+          productVariantId: l.productVariantId,
+          requestedQty: dec(requestedQty),
+          piecesPerCartonSnap,
+          notes: l.notes || null,
+        };
+      }),
     });
 
     await writeAudit({

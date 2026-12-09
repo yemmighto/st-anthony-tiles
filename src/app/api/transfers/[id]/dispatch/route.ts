@@ -13,7 +13,9 @@ const schema = z.object({
     .array(
       z.object({
         lineId: z.string().uuid(),
-        dispatchedQty: z.coerce.number().nonnegative(),
+        dispatchedQty: z.coerce.number().nonnegative().optional(),
+        dispatchedCartons: z.coerce.number().int().nonnegative().optional(),
+        dispatchedPieces: z.coerce.number().int().nonnegative().optional(),
       })
     )
     .min(1),
@@ -36,6 +38,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return fail("You don't have access to the source branch", 403);
     }
 
+    // Load line → variant ppc so we can convert cartons+pieces to pieces
+    const lineIds = input.lines.map((l) => l.lineId);
+    const linePpcs = await prisma.stockTransferLine.findMany({
+      where: { id: { in: lineIds }, transferId: id },
+      select: {
+        id: true,
+        productVariant: { select: { piecesPerCarton: true } },
+      },
+    });
+    const ppcByLineId = new Map(
+      linePpcs.map((l) => [l.id, l.productVariant.piecesPerCarton])
+    );
+
+    const dispatchedQuantities = input.lines.map((l) => {
+      const ppc = ppcByLineId.get(l.lineId) ?? null;
+      const isPiece = ppc != null && ppc > 0;
+      const dispatchedQty = isPiece
+        ? (l.dispatchedCartons ?? 0) * (ppc as number) + (l.dispatchedPieces ?? 0)
+        : l.dispatchedQty ?? 0;
+      return { lineId: l.lineId, dispatchedQty };
+    });
+
     try {
       const result = await prisma.$transaction(
         async (tx) =>
@@ -44,7 +68,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             transferId: id,
             userId: ctx.session.userId,
             idempotencyKey: input.idempotencyKey,
-            dispatchedQuantities: input.lines,
+            dispatchedQuantities,
           }),
         { isolationLevel: "Serializable" }
       );
@@ -80,7 +104,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         action: "transfer.dispatch",
         entityType: "StockTransfer",
         entityId: id,
-        afterData: { dispatched: input.lines },
+        afterData: { dispatched: dispatchedQuantities },
       });
 
       return ok(result);

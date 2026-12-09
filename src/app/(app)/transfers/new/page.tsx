@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../transfers.module.css";
+import { PieceCounter } from "../../inventory/piece-counter";
+import { formatStock } from "@/lib/stock-format";
 
 type Branch = { id: string; name: string; code: string };
 type Variant = {
@@ -12,6 +14,7 @@ type Variant = {
   colour: string | null;
   size: string | null;
   baseUnit: string;
+  piecesPerCarton: number | null;
   product: { id: string; name: string };
 };
 
@@ -20,7 +23,12 @@ type Line = {
   sku: string;
   productName: string;
   baseUnit: string;
+  piecesPerCarton: number | null;
+  // Legacy variants: single qty
   requestedQty: string;
+  // Piece-tracked variants: dual counter
+  requestedCartons: number;
+  requestedPieces: number;
 };
 
 export default function NewTransferPage() {
@@ -46,12 +54,23 @@ export default function NewTransferPage() {
       const res = await fetch(`/api/inventory?locationId=${sourceLocationId}&q=${encodeURIComponent(search)}`);
       const json = await res.json();
       setVariants(
-        (json.data || []).map((r: { variant: { id: string; sku: string; colour: string | null; size: string | null; baseUnit: string; product: { id: string; name: string } } }) => ({
+        (json.data || []).map((r: {
+          variant: {
+            id: string;
+            sku: string;
+            colour: string | null;
+            size: string | null;
+            baseUnit: string;
+            piecesPerCarton: number | null;
+            product: { id: string; name: string };
+          };
+        }) => ({
           id: r.variant.id,
           sku: r.variant.sku,
           colour: r.variant.colour,
           size: r.variant.size,
           baseUnit: r.variant.baseUnit,
+          piecesPerCarton: r.variant.piecesPerCarton ?? null,
           product: r.variant.product,
         }))
       );
@@ -63,7 +82,16 @@ export default function NewTransferPage() {
     if (lines.find((l) => l.productVariantId === v.id)) return;
     setLines((ls) => [
       ...ls,
-      { productVariantId: v.id, sku: v.sku, productName: v.product.name, baseUnit: v.baseUnit, requestedQty: "1" },
+      {
+        productVariantId: v.id,
+        sku: v.sku,
+        productName: v.product.name,
+        baseUnit: v.baseUnit,
+        piecesPerCarton: v.piecesPerCarton,
+        requestedQty: "1",
+        requestedCartons: 1,
+        requestedPieces: 0,
+      },
     ]);
     setSearch("");
   }
@@ -92,10 +120,19 @@ export default function NewTransferPage() {
         sourceLocationId,
         destinationLocationId,
         notes: notes || undefined,
-        lines: lines.map((l) => ({
-          productVariantId: l.productVariantId,
-          requestedQty: Number(l.requestedQty),
-        })),
+        lines: lines.map((l) => {
+          if (l.piecesPerCarton != null) {
+            return {
+              productVariantId: l.productVariantId,
+              requestedCartons: l.requestedCartons,
+              requestedPieces: l.requestedPieces,
+            };
+          }
+          return {
+            productVariantId: l.productVariantId,
+            requestedQty: Number(l.requestedQty),
+          };
+        }),
       }),
     });
     const json = await res.json();
@@ -175,6 +212,7 @@ export default function NewTransferPage() {
                         {v.colour ? ` · ${v.colour}` : ""}
                         {v.size ? ` · ${v.size}` : ""}
                         {` · ${v.baseUnit}`}
+                        {v.piecesPerCarton ? ` (${v.piecesPerCarton}/ctn)` : ""}
                       </span>
                     </div>
                   ))
@@ -188,16 +226,35 @@ export default function NewTransferPage() {
               <div className={styles.lineHeader}>
                 <div>
                   <strong>{l.productName}</strong>
-                  <span className={styles.muted} style={{ marginLeft: 8 }}>{l.sku} · {l.baseUnit}</span>
+                  <span className={styles.muted} style={{ marginLeft: 8 }}>
+                    {l.sku} · {l.baseUnit}
+                    {l.piecesPerCarton ? ` (${l.piecesPerCarton}/ctn)` : ""}
+                  </span>
                 </div>
                 <button type="button" className={styles.dangerBtn} onClick={() => removeLine(i)}>Remove</button>
               </div>
-              <div className={styles.field}>
-                <label className={styles.label}>Quantity to request</label>
-                <input className={styles.input} type="number" step="0.001" min="0"
-                  value={l.requestedQty}
-                  onChange={(e) => updateLine(i, { requestedQty: e.target.value })} />
-              </div>
+              {l.piecesPerCarton == null ? (
+                <div className={styles.field}>
+                  <label className={styles.label}>Quantity to request</label>
+                  <input className={styles.input} type="number" step="0.001" min="0"
+                    value={l.requestedQty}
+                    onChange={(e) => updateLine(i, { requestedQty: e.target.value })} />
+                </div>
+              ) : (
+                <div className={styles.field}>
+                  <label className={styles.label}>Quantity to request</label>
+                  <PieceCounter
+                    cartons={l.requestedCartons}
+                    pieces={l.requestedPieces}
+                    piecesPerCarton={l.piecesPerCarton}
+                    onChangeCartons={(v) => updateLine(i, { requestedCartons: v })}
+                    onChangePieces={(v) => updateLine(i, { requestedPieces: v })}
+                  />
+                  <div className={styles.muted} style={{ marginTop: 6 }}>
+                    Total: <strong>{formatStock(l.requestedCartons * l.piecesPerCarton + l.requestedPieces, l.piecesPerCarton, l.baseUnit)}</strong>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

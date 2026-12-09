@@ -11,8 +11,12 @@ const schema = z.object({
   notes: z.string().optional(),
   lines: z.array(z.object({
     transferLineId: z.string().uuid(),
-    acceptedQty: z.coerce.number().nonnegative(),
-    damagedQty: z.coerce.number().nonnegative().default(0),
+    acceptedQty: z.coerce.number().nonnegative().optional(),
+    damagedQty: z.coerce.number().nonnegative().optional(),
+    acceptedCartons: z.coerce.number().int().nonnegative().optional(),
+    acceptedPieces: z.coerce.number().int().nonnegative().optional(),
+    damagedCartons: z.coerce.number().int().nonnegative().optional(),
+    damagedPieces: z.coerce.number().int().nonnegative().optional(),
     notes: z.string().optional(),
   })).min(1),
 });
@@ -35,6 +39,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return fail("You don't have access to the destination branch", 403);
     }
 
+    // Load line → variant ppc so we can convert cartons+pieces to pieces
+    const lineIds = input.lines.map((l) => l.transferLineId);
+    const linePpcs = await prisma.stockTransferLine.findMany({
+      where: { id: { in: lineIds }, transferId: id },
+      select: {
+        id: true,
+        productVariant: { select: { piecesPerCarton: true } },
+      },
+    });
+    const ppcByLineId = new Map(
+      linePpcs.map((l) => [l.id, l.productVariant.piecesPerCarton])
+    );
+
+    const convertedLines = input.lines.map((l) => {
+      const ppc = ppcByLineId.get(l.transferLineId) ?? null;
+      const isPiece = ppc != null && ppc > 0;
+      const acceptedQty = isPiece
+        ? (l.acceptedCartons ?? 0) * (ppc as number) + (l.acceptedPieces ?? 0)
+        : l.acceptedQty ?? 0;
+      const damagedQty = isPiece
+        ? (l.damagedCartons ?? 0) * (ppc as number) + (l.damagedPieces ?? 0)
+        : l.damagedQty ?? 0;
+      return { transferLineId: l.transferLineId, acceptedQty, damagedQty, notes: l.notes };
+    });
+
     try {
       const result = await prisma.$transaction(
         async (tx) => receiveTransfer(tx, {
@@ -44,7 +73,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           idempotencyKey: input.idempotencyKey,
           receiptNumber: `TRN-${t.transferNumber}-R${Date.now().toString().slice(-4)}`,
           notes: input.notes,
-          lines: input.lines,
+          lines: convertedLines,
         }),
         { isolationLevel: "Serializable" }
       );
@@ -55,7 +84,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         action: "transfer.receive",
         entityType: "StockTransfer",
         entityId: id,
-        afterData: { lines: input.lines },
+        afterData: { lines: convertedLines },
       });
 
       return ok(result);
