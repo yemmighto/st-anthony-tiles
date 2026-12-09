@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import styles from "./movements.module.css";
+import { formatStock, formatStockDelta } from "@/lib/stock-format";
 
 const MOVEMENT_TYPES = [
   "opening",
@@ -29,7 +30,12 @@ type Movement = {
   referenceId: string | null;
   notes: string | null;
   location: Location;
-  variant: { sku: string; baseUnit: string; product: { name: string } };
+  variant: {
+    sku: string;
+    baseUnit: string;
+    piecesPerCarton: number | null;
+    product: { name: string };
+  };
   user: { name: string } | null;
 };
 
@@ -137,10 +143,14 @@ export default function MovementsClient({ locations }: { locations: Location[] }
                   </div>
                 </td>
                 <td className={`${styles.num} ${m.quantityDelta >= 0 ? styles.positive : styles.negative}`} style={{ textAlign: "right" }}>
-                  {m.quantityDelta >= 0 ? "+" : ""}{m.quantityDelta}
+                  {formatStockDelta(m.quantityDelta, m.variant.piecesPerCarton, m.variant.baseUnit)}
                 </td>
-                <td className={styles.num} style={{ textAlign: "right" }}>{m.beforeQty}</td>
-                <td className={styles.num} style={{ textAlign: "right" }}>{m.afterQty}</td>
+                <td className={styles.num} style={{ textAlign: "right" }}>
+                  {formatStock(m.beforeQty, m.variant.piecesPerCarton, m.variant.baseUnit)}
+                </td>
+                <td className={styles.num} style={{ textAlign: "right" }}>
+                  {formatStock(m.afterQty, m.variant.piecesPerCarton, m.variant.baseUnit)}
+                </td>
                 <td className={styles.muted}>{m.user?.name || "—"}</td>
                 <td className={styles.muted}>{m.notes || "—"}</td>
               </tr>

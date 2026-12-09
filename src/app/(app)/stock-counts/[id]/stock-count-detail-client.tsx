@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../stock-counts.module.css";
+import { formatStock, formatStockDelta } from "@/lib/stock-format";
 
 type Line = {
   id: string;
@@ -11,6 +12,7 @@ type Line = {
   productName: string;
   sku: string;
   baseUnit: string;
+  piecesPerCarton: number | null;
   systemQty: number;
   countedQty: number;
   differenceQty: number;
@@ -125,6 +127,24 @@ export default function StockCountDetailClient({
         return next;
       });
     }
+  }
+
+  function handleCountedChange(
+    line: Line,
+    newCartons: number,
+    newPieces: number
+  ) {
+    const ppc = line.piecesPerCarton;
+    if (ppc == null) return;
+    const total = newCartons * ppc + newPieces;
+    const newDiff = Math.round((total - line.systemQty) * 1000) / 1000;
+    setLines((ls) =>
+      ls.map((x) =>
+        x.id === line.id
+          ? { ...x, countedQty: total, differenceQty: newDiff }
+          : x
+      )
+    );
   }
 
   async function submit() {
@@ -378,58 +398,118 @@ export default function StockCountDetailClient({
                     </div>
                   </td>
                   <td className={styles.num}>
-                    {l.systemQty.toFixed(3).replace(/\.?0+$/, "")}
+                    {formatStock(l.systemQty, l.piecesPerCarton, l.baseUnit)}
                   </td>
                   <td className={styles.num}>
-                    {editable ? (
-                      <input
-                        className={`${styles.countInput} ${changed ? styles.changed : ""}`}
-                        type="number"
-                        step="0.001"
-                        min="0"
-                        value={l.countedQty}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          const newDiff = Math.round((v - l.systemQty) * 1000) / 1000;
-                          setLines((ls) =>
-                            ls.map((x) =>
-                              x.id === l.id
-                                ? { ...x, countedQty: v, differenceQty: newDiff }
-                                : x
-                            )
-                          );
-                        }}
-                        onBlur={(e) => {
-                          const v = Number(e.target.value);
-                          if (v !== l.countedQty || v !== l.systemQty) {
-                            // The local state is already updated on change
-                          }
-                          if (!Number.isFinite(v) || v < 0) {
+                    {l.piecesPerCarton == null ? (
+                      /* LEGACY: single input */
+                      editable ? (
+                        <input
+                          className={`${styles.countInput} ${changed ? styles.changed : ""}`}
+                          type="number"
+                          step="0.001"
+                          min="0"
+                          value={l.countedQty}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            const newDiff = Math.round((v - l.systemQty) * 1000) / 1000;
                             setLines((ls) =>
                               ls.map((x) =>
                                 x.id === l.id
-                                  ? {
-                                      ...x,
-                                      countedQty: x.systemQty,
-                                      differenceQty: 0,
-                                    }
+                                  ? { ...x, countedQty: v, differenceQty: newDiff }
                                   : x
                               )
                             );
-                            return;
-                          }
-                          saveLine(l, v);
-                        }}
-                      />
+                          }}
+                          onBlur={(e) => {
+                            const v = Number(e.target.value);
+                            if (!Number.isFinite(v) || v < 0) {
+                              setLines((ls) =>
+                                ls.map((x) =>
+                                  x.id === l.id
+                                    ? {
+                                        ...x,
+                                        countedQty: x.systemQty,
+                                        differenceQty: 0,
+                                      }
+                                    : x
+                                )
+                              );
+                              return;
+                            }
+                            saveLine(l, v);
+                          }}
+                        />
+                      ) : (
+                        <span style={{ fontWeight: 600 }}>
+                          {formatStock(l.countedQty, null, l.baseUnit)}
+                        </span>
+                      )
                     ) : (
-                      <span style={{ fontWeight: 600 }}>
-                        {l.countedQty.toFixed(3).replace(/\.?0+$/, "")}
-                      </span>
+                      /* PIECE-TRACKED: dual counter */
+                      editable ? (
+                        <div
+                          style={{
+                            display: "flex",
+                            gap: 4,
+                            alignItems: "center",
+                            justifyContent: "flex-end",
+                          }}
+                        >
+                          <span style={{ fontSize: 10, color: "var(--color-text-muted)" }}>ctn</span>
+                          <input
+                            className={`${styles.countInput} ${changed ? styles.changed : ""}`}
+                            type="number"
+                            step="1"
+                            min="0"
+                            style={{ width: 60 }}
+                            value={Math.floor(l.countedQty / l.piecesPerCarton)}
+                            onChange={(e) => {
+                              const newCartons = Math.max(
+                                0,
+                                Math.floor(Number(e.target.value) || 0)
+                              );
+                              const newPieces =
+                                l.countedQty % l.piecesPerCarton!;
+                              handleCountedChange(l, newCartons, newPieces);
+                            }}
+                            onBlur={() => saveLine(l, l.countedQty)}
+                          />
+                          <span style={{ fontSize: 10, color: "var(--color-text-muted)" }}>pcs</span>
+                          <input
+                            className={`${styles.countInput} ${changed ? styles.changed : ""}`}
+                            type="number"
+                            step="1"
+                            min="0"
+                            max={l.piecesPerCarton - 1}
+                            style={{ width: 55 }}
+                            value={l.countedQty % l.piecesPerCarton}
+                            onChange={(e) => {
+                              const maxPieces = l.piecesPerCarton! - 1;
+                              const newPieces = Math.max(
+                                0,
+                                Math.min(
+                                  maxPieces,
+                                  Math.floor(Number(e.target.value) || 0)
+                                )
+                              );
+                              const newCartons = Math.floor(
+                                l.countedQty / l.piecesPerCarton!
+                              );
+                              handleCountedChange(l, newCartons, newPieces);
+                            }}
+                            onBlur={() => saveLine(l, l.countedQty)}
+                          />
+                        </div>
+                      ) : (
+                        <span style={{ fontWeight: 600 }}>
+                          {formatStock(l.countedQty, l.piecesPerCarton, l.baseUnit)}
+                        </span>
+                      )
                     )}
                   </td>
                   <td className={`${styles.num} ${diffClass}`}>
-                    {diff > 0 ? "+" : ""}
-                    {diff.toFixed(3).replace(/\.?0+$/, "")}
+                    {formatStockDelta(diff, l.piecesPerCarton, l.baseUnit)}
                   </td>
                 </tr>
               );

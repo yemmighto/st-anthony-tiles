@@ -136,10 +136,21 @@ export default async function InvoiceReceiptPage({
                     </div>
                   </td>
                   <td className={styles.num}>
-                    <div className={styles.qtyValue}>{Number(l.quantity)}</div>
-                    <div className={styles.qtyUnit}>
-                      {l.productVariant.baseUnit}
-                    </div>
+                    {l.piecesPerCartonSnap != null ? (
+                      <>
+                        <div className={styles.qtyValue}>
+                          {l.soldCartons ?? 0} ctn{l.soldPieces ? ` + ${l.soldPieces} pcs` : ""}
+                        </div>
+                        <div className={styles.qtyUnit}>
+                          (of {l.piecesPerCartonSnap}/ctn)
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className={styles.qtyValue}>{Number(l.quantity)}</div>
+                        <div className={styles.qtyUnit}>{l.productVariant.baseUnit}</div>
+                      </>
+                    )}
                   </td>
                 </tr>
               );

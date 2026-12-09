@@ -52,6 +52,7 @@ export async function GET(req: NextRequest) {
           select: {
             sku: true,
             baseUnit: true,
+            piecesPerCarton: true,
             product: { select: { name: true } },
           },
         },
@@ -76,6 +77,7 @@ export async function GET(req: NextRequest) {
         variant: {
           sku: m.productVariant.sku,
           baseUnit: m.productVariant.baseUnit,
+          piecesPerCarton: m.productVariant.piecesPerCarton,
           product: m.productVariant.product,
         },
         user: m.user,

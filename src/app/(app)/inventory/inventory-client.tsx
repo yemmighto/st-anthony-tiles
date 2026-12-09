@@ -5,6 +5,7 @@ import styles from "./inventory.module.css";
 import OpeningStockModal from "./opening-stock-modal";
 import AdjustmentModal from "./adjustment-modal";
 import DamageModal from "./damage-modal";
+import { formatStock } from "@/lib/stock-format";
 
 type Location = { id: string; name: string; code: string; type: string };
 
@@ -17,6 +18,7 @@ type Row = {
     colour: string | null;
     size: string | null;
     baseUnit: string;
+    piecesPerCarton: number | null;
     reorderLevel: number;
     product: { id: string; name: string };
   };
@@ -156,11 +158,18 @@ export default function InventoryClient({
                 </td>
                 <td><span className={styles.code}>{r.variant.sku}</span></td>
                 <td className={`${styles.qty} ${r.onHand === 0 ? styles.qtyZero : r.low ? styles.qtyLow : ""}`}>
-                  {r.onHand} {r.variant.baseUnit}
+                  {formatStock(r.onHand, r.variant.piecesPerCarton, r.variant.baseUnit)}
                 </td>
-                <td className={styles.muted}>{r.reserved}</td>
-                <td className={styles.qty}>{r.available}</td>
-                <td className={styles.muted}>{r.variant.reorderLevel}</td>
+                <td className={styles.muted}>
+                  {r.reserved === 0 ? "0" : formatStock(r.reserved, r.variant.piecesPerCarton, r.variant.baseUnit)}
+                </td>
+                <td className={styles.qty}>
+                  {formatStock(r.available, r.variant.piecesPerCarton, r.variant.baseUnit)}
+                </td>
+                <td className={styles.muted}>
+                  {r.variant.reorderLevel}
+                  {r.variant.piecesPerCarton != null ? ` ${r.variant.baseUnit}s` : ""}
+                </td>
                 <td>
                   {r.onHand === 0 ? (
                     <span className={`${styles.badge} ${styles.badgeOut}`}>out</span>

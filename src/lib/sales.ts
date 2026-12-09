@@ -8,6 +8,11 @@ export type SaleItemInput = {
   unitPrice?: number;
   discount?: number;
   remark?: string | null;
+  // Piece-tracked variants only:
+  soldCartons?: number | null;
+  soldPieces?: number | null;
+  piecesPerCartonSnap?: number | null;
+  piecePrice?: number | null;
 };
 
 export type SalePaymentInput = {
@@ -98,7 +103,7 @@ export async function finalizeSale(
   const variantIds = Array.from(new Set(items.map((i) => i.variantId)));
   const variants = await prisma.productVariant.findMany({
     where: { id: { in: variantIds }, product: { businessId } },
-    select: { id: true, sku: true, purchaseCost: true, retailPrice: true },
+    select: { id: true, sku: true, purchaseCost: true, retailPrice: true, piecesPerCarton: true },
   });
   if (variants.length !== variantIds.length) {
     throw new SaleValidationError("One or more products no longer exist");
@@ -114,13 +119,65 @@ export async function finalizeSale(
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new SaleValidationError(`Invalid quantity for ${v.sku}`);
     }
+    // SAFETY: piece-tracked variants must be sold via dual counters.
+    // The variant's own piecesPerCarton is authoritative (not the payload).
+    const variantHasPieces = v.piecesPerCarton != null && v.piecesPerCarton > 0;
+    if (variantHasPieces && item.soldCartons == null && item.soldPieces == null) {
+      throw new SaleValidationError(
+        `${v.sku}: piece-tracked variant must send soldCartons/soldPieces — please refresh the POS and try again`
+      );
+    }
+
+    const piecesSnap = item.piecesPerCartonSnap ?? null;
+    const hasPieces = piecesSnap != null && piecesSnap > 0;
+
     const unitPrice =
       item.unitPrice != null ? Number(item.unitPrice) : Number(v.retailPrice ?? 0);
     const discount = item.discount ? Number(item.discount) : 0;
     if (unitPrice < 0) throw new SaleValidationError("Unit price cannot be negative");
     if (discount < 0) throw new SaleValidationError("Discount cannot be negative");
 
-    const lineGross = round2(unitPrice * qty);
+    let qtyInPieces: number;
+    let soldCartons: number | null = null;
+    let soldPieces: number | null = null;
+    let piecePriceUsed: number | null = null;
+    let lineGross: number;
+
+    if (hasPieces) {
+      // ─── Piece-tracked variant: quantity = total pieces = cartons*ppc + pieces ───
+      const cartons = item.soldCartons ?? 0;
+      const pieces  = item.soldPieces  ?? 0;
+      const piecePrice = item.piecePrice != null ? Number(item.piecePrice) : 0;
+
+      if (!Number.isInteger(cartons) || cartons < 0) {
+        throw new SaleValidationError(`Invalid carton count for ${v.sku}`);
+      }
+      if (!Number.isInteger(pieces) || pieces < 0 || pieces >= piecesSnap!) {
+        throw new SaleValidationError(
+          `${v.sku}: pieces must be 0-${piecesSnap! - 1} (got ${pieces})`
+        );
+      }
+      if (piecePrice < 0) {
+        throw new SaleValidationError("Piece price cannot be negative");
+      }
+      const expected = cartons * piecesSnap! + pieces;
+      if (Math.abs(expected - qty) > 0.001) {
+        throw new SaleValidationError(
+          `${v.sku}: quantity mismatch (expected ${expected} pieces, got ${qty})`
+        );
+      }
+
+      qtyInPieces      = expected;
+      soldCartons      = cartons;
+      soldPieces       = pieces;
+      piecePriceUsed   = piecePrice;
+      lineGross        = round2(cartons * unitPrice + pieces * piecePrice);
+    } else {
+      // ─── Legacy variant: quantity is in base units ───
+      qtyInPieces = qty;
+      lineGross = round2(unitPrice * qty);
+    }
+
     const lineNet = round2(lineGross - discount);
 
     subtotal = round2(subtotal + lineGross);
@@ -128,12 +185,17 @@ export async function finalizeSale(
 
     return {
       variantId: v.id,
-      quantity: qty,
+      quantity: qtyInPieces,
       unitPrice,
       discount,
       lineTotal: lineNet,
       unitCostSnapshot: v.purchaseCost ? Number(v.purchaseCost) : null,
       remark: item.remark?.toString().trim() || null,
+      soldCartons,
+      soldPieces,
+      piecesPerCartonSnap: hasPieces ? piecesSnap : null,
+      piecePriceUsed,
+      qtyInPieces,
     };
   });
 
@@ -233,7 +295,7 @@ export async function finalizeSale(
     const onHand = bal ? Number(bal.onHandQty) : 0;
     const reserved = bal ? Number(bal.reservedQty) : 0;
     const available = onHand - reserved;
-    if (l.quantity > available + 0.001) {
+    if (l.qtyInPieces > available + 0.001) {
       throw new SaleValidationError(
         `Insufficient stock for ${l.variantId}: have ${available}, requested ${l.quantity}`
       );
@@ -277,6 +339,10 @@ export async function finalizeSale(
           unitCostSnapshot:
             l.unitCostSnapshot == null ? null : dec(l.unitCostSnapshot),
           remark: l.remark,
+          soldCartons: l.soldCartons,
+          soldPieces: l.soldPieces,
+          piecesPerCartonSnap: l.piecesPerCartonSnap,
+          piecePriceUsed: l.piecePriceUsed == null ? null : dec(l.piecePriceUsed),
         })),
       },
       payments: {
@@ -308,7 +374,7 @@ export async function finalizeSale(
       locationId,
       productVariantId: l.variantId,
       movementType: "sale",
-      quantityDelta: -l.quantity,
+      quantityDelta: -l.qtyInPieces,
       referenceType: "sale",
       referenceId: sale.id,
       userId: cashierId,

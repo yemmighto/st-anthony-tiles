@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./pos.module.css";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
 
 type Location = { id: string; name: string; code: string };
 type User = { name: string; email: string };
@@ -16,6 +17,7 @@ type SearchResult = {
   size: string | null;
   design: string | null;
   baseUnit: string;
+  piecesPerCarton: number | null;
   imageUrl: string | null;
   retailPrice: number | null;
   wholesalePrice: number | null;
@@ -30,9 +32,17 @@ type CartLine = {
   productName: string;
   variantLabel: string;
   baseUnit: string;
+  piecesPerCarton: number | null;
+  // Legacy variants (piecesPerCarton === null): unit price × qty (base units)
   unitPrice: number;
   quantity: number;
-  maxAvailable: number;
+  // Piece-tracked variants (piecesPerCarton !== null): cartons + pieces
+  cartons: number;
+  pieces: number;
+  cartonPrice: number;
+  piecePrice: number;
+  // Stock in the appropriate unit (base units for legacy, pieces for piece-tracked)
+  stockAvailable: number;
   remark: string;
 };
 
@@ -180,7 +190,14 @@ export default function PosClient({
     setCart((c) => {
       const existing = c.find((l) => l.variantId === r.id);
       if (existing) {
-        if (existing.quantity + 1 > r.stock.available) return c;
+        if (existing.piecesPerCarton != null) {
+          const nextCartons = existing.cartons + 1;
+          if (nextCartons * existing.piecesPerCarton + existing.pieces > existing.stockAvailable) return c;
+          return c.map((l) =>
+            l.variantId === r.id ? { ...l, cartons: nextCartons } : l
+          );
+        }
+        if (existing.quantity + 1 > Math.floor(existing.stockAvailable)) return c;
         return c.map((l) =>
           l.variantId === r.id ? { ...l, quantity: l.quantity + 1 } : l
         );
@@ -194,9 +211,16 @@ export default function PosClient({
           productName: r.product.name,
           variantLabel,
           baseUnit: r.baseUnit,
+          piecesPerCarton: r.piecesPerCarton,
           unitPrice: r.retailPrice ?? 0,
-          quantity: 1,
-          maxAvailable: r.stock.available,
+          quantity: r.piecesPerCarton == null ? 1 : 0,
+          cartons: r.piecesPerCarton != null ? 1 : 0,
+          pieces: 0,
+          cartonPrice: r.retailPrice ?? 0,
+          piecePrice: r.piecesPerCarton != null
+            ? Math.ceil((r.retailPrice ?? 0) / r.piecesPerCarton / 10) * 10
+            : 0,
+          stockAvailable: Math.floor(r.stock.available),
           remark: "",
         },
       ];
@@ -208,19 +232,71 @@ export default function PosClient({
     setCart((c) =>
       c.map((l) => {
         if (l.variantId !== variantId) return l;
-        const clamped = Math.max(0, Math.min(qty, l.maxAvailable));
+        const max = Math.floor(l.stockAvailable);
+        const clamped = Math.max(1, Math.min(qty, max));
         return { ...l, quantity: clamped };
       })
     );
   }
 
-  function updatePrice(variantId: string, price: number) {
+  function updateCartons(variantId: string, cartons: number) {
     setCart((c) =>
-      c.map((l) =>
-        l.variantId === variantId ? { ...l, unitPrice: Math.max(0, price) } : l
-      )
+      c.map((l) => {
+        if (l.variantId !== variantId || l.piecesPerCarton == null) return l;
+        const ppc = l.piecesPerCarton;
+        const maxCartons = Math.floor(l.stockAvailable / ppc);
+        const clamped = Math.max(0, Math.min(Math.floor(cartons), maxCartons));
+        const remaining = l.stockAvailable - clamped * ppc;
+        const maxPieces = Math.min(ppc - 1, remaining);
+        const pieces = Math.min(l.pieces, maxPieces);
+        return { ...l, cartons: clamped, pieces };
+      })
     );
   }
+
+  function updatePieces(variantId: string, pieces: number) {
+    setCart((c) =>
+      c.map((l) => {
+        if (l.variantId !== variantId || l.piecesPerCarton == null) return l;
+        const ppc = l.piecesPerCarton;
+        const remaining = l.stockAvailable - l.cartons * ppc;
+        const maxPieces = Math.min(ppc - 1, remaining);
+        const clamped = Math.max(0, Math.min(Math.floor(pieces), maxPieces));
+        return { ...l, pieces: clamped };
+      })
+    );
+  }
+
+  function updateCartonPrice(variantId: string, price: number) {
+    setCart((c) =>
+      c.map((l) => {
+        if (l.variantId !== variantId || l.piecesPerCarton == null) return l;
+        const cartonPrice = Math.max(0, price);
+        const autoPiecePrice = Math.ceil(cartonPrice / l.piecesPerCarton / 10) * 10;
+        return { ...l, cartonPrice, piecePrice: autoPiecePrice };
+      })
+    );
+  }
+
+  function updatePiecePrice(variantId: string, price: number) {
+    setCart((c) =>
+      c.map((l) => {
+        if (l.variantId !== variantId) return l;
+        return { ...l, piecePrice: Math.max(0, price) };
+      })
+    );
+  }
+
+  function updateUnitPrice(variantId: string, price: number) {
+    setCart((c) =>
+      c.map((l) => {
+        if (l.variantId !== variantId) return l;
+        return { ...l, unitPrice: Math.max(0, price) };
+      })
+    );
+  }
+
+
 
   function removeLine(variantId: string) {
     setCart((c) => c.filter((l) => l.variantId !== variantId));
@@ -233,11 +309,19 @@ export default function PosClient({
   }
 
   const totals = useMemo(() => {
-    const subtotal = cart.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
+    const subtotal = cart.reduce((s, l) => {
+      if (l.piecesPerCarton != null) {
+        return s + l.cartons * l.cartonPrice + l.pieces * l.piecePrice;
+      }
+      return s + l.unitPrice * l.quantity;
+    }, 0);
     return {
       subtotal: Math.round(subtotal * 100) / 100,
       total: Math.round(subtotal * 100) / 100,
-      itemCount: cart.reduce((s, l) => s + l.quantity, 0),
+      itemCount: cart.reduce((s, l) => {
+        if (l.piecesPerCarton != null) return s + l.cartons + l.pieces;
+        return s + l.quantity;
+      }, 0),
     };
   }, [cart]);
 
@@ -426,7 +510,7 @@ export default function PosClient({
                             >
                               {out
                                 ? "0 avail"
-                                : `${r.stock.available} ${r.baseUnit}`}
+                                : formatStock(r.stock.available, r.piecesPerCarton, r.baseUnit)}
                             </div>
                           </div>
                         </div>
@@ -472,50 +556,167 @@ export default function PosClient({
                   </button>
                 </div>
 
-                <div className={styles.cartLineControls}>
-                  <button
-                    className={styles.qtyBtn}
-                    onClick={() => updateQty(l.variantId, l.quantity - 1)}
-                    disabled={l.quantity <= 1}
-                  >
-                    −
-                  </button>
-                  <input
-                    className={styles.qtyInput}
-                    type="number"
-                    min="1"
-                    max={l.maxAvailable}
-                    value={l.quantity}
-                    onChange={(e) =>
-                      updateQty(l.variantId, Number(e.target.value) || 1)
-                    }
-                  />
-                  <button
-                    className={styles.qtyBtn}
-                    onClick={() => updateQty(l.variantId, l.quantity + 1)}
-                    disabled={l.quantity >= l.maxAvailable}
-                  >
-                    +
-                  </button>
-                  <span className={styles.unit}>{l.baseUnit}</span>
-                  <span className={styles.lineTotal}>
-                    {formatNaira(l.unitPrice * l.quantity)}
-                  </span>
-                </div>
+                {l.piecesPerCarton == null ? (
+                  /* LEGACY: single qty counter */
+                  <div className={styles.cartLineControls}>
+                    <button
+                      className={styles.qtyBtn}
+                      onClick={() => updateQty(l.variantId, l.quantity - 1)}
+                      disabled={l.quantity <= 1}
+                    >
+                      −
+                    </button>
+                    <input
+                      className={styles.qtyInput}
+                      type="number"
+                      min="1"
+                      max={Math.floor(l.stockAvailable)}
+                      value={l.quantity}
+                      onChange={(e) =>
+                        updateQty(l.variantId, Number(e.target.value) || 1)
+                      }
+                    />
+                    <button
+                      className={styles.qtyBtn}
+                      onClick={() => updateQty(l.variantId, l.quantity + 1)}
+                      disabled={l.quantity >= Math.floor(l.stockAvailable)}
+                    >
+                      +
+                    </button>
+                    <span className={styles.unit}>{l.baseUnit}</span>
+                    <span className={styles.lineTotal}>
+                      {formatNaira(l.unitPrice * l.quantity)}
+                    </span>
+                  </div>
+                ) : (
+                  /* PIECE-TRACKED: dual counters */
+                  <div className={styles.cartLineControls} style={{ flexWrap: "wrap", gap: 4 }}>
+                    <span style={{ fontSize: 11, color: "var(--color-text-muted)", minWidth: 46 }}>Cartons</span>
+                    <button
+                      className={styles.qtyBtn}
+                      onClick={() => updateCartons(l.variantId, l.cartons - 1)}
+                      disabled={l.cartons <= 0}
+                    >
+                      −
+                    </button>
+                    <input
+                      className={styles.qtyInput}
+                      type="number"
+                      min="0"
+                      max={Math.floor(l.stockAvailable / l.piecesPerCarton)}
+                      value={l.cartons}
+                      onChange={(e) =>
+                        updateCartons(l.variantId, Number(e.target.value) || 0)
+                      }
+                    />
+                    <button
+                      className={styles.qtyBtn}
+                      onClick={() => updateCartons(l.variantId, l.cartons + 1)}
+                      disabled={
+                        (l.cartons + 1) * l.piecesPerCarton + l.pieces > l.stockAvailable
+                      }
+                    >
+                      +
+                    </button>
 
-                <div className={styles.priceEdit}>
-                  <span className={styles.priceLabel}>Unit price ₦</span>
-                  <input
-                    className={styles.priceInput}
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    value={l.unitPrice}
-                    onChange={(e) =>
-                      updatePrice(l.variantId, Number(e.target.value) || 0)
-                    }
-                  />
-                </div>
+                    <span style={{ fontSize: 11, color: "var(--color-text-muted)", minWidth: 42, marginLeft: 6 }}>Pieces</span>
+                    <button
+                      className={styles.qtyBtn}
+                      onClick={() => updatePieces(l.variantId, l.pieces - 1)}
+                      disabled={l.pieces <= 0}
+                    >
+                      −
+                    </button>
+                    <input
+                      className={styles.qtyInput}
+                      type="number"
+                      min="0"
+                      max={Math.min(l.piecesPerCarton - 1, l.stockAvailable - l.cartons * l.piecesPerCarton)}
+                      value={l.pieces}
+                      onChange={(e) =>
+                        updatePieces(l.variantId, Number(e.target.value) || 0)
+                      }
+                    />
+                    <button
+                      className={styles.qtyBtn}
+                      onClick={() => updatePieces(l.variantId, l.pieces + 1)}
+                      disabled={
+                        l.pieces >= Math.min(l.piecesPerCarton - 1, l.stockAvailable - l.cartons * l.piecesPerCarton)
+                      }
+                    >
+                      +
+                    </button>
+                    <span className={styles.lineTotal} style={{ marginLeft: 6 }}>
+                      {formatNaira(l.cartons * l.cartonPrice + l.pieces * l.piecePrice)}
+                    </span>
+                  </div>
+                )}
+
+                {l.piecesPerCarton != null && (
+                  <div style={{ fontSize: 11, color: "var(--color-text-muted)", marginTop: 2 }}>
+                    Available: {formatStock(l.stockAvailable, l.piecesPerCarton, "carton")}
+                  </div>
+                )}
+
+                {l.piecesPerCarton != null && (
+                  <div
+                    style={{
+                      fontSize: 11,
+                      color: "var(--color-text-muted)",
+                      marginTop: 2,
+                      marginBottom: 2,
+                    }}
+                  >
+                    Available: {formatStock(l.stockAvailable, l.piecesPerCarton, "carton")}
+                  </div>
+                )}
+
+                {l.piecesPerCarton == null ? (
+                  <div className={styles.priceEdit}>
+                    <span className={styles.priceLabel}>Unit price ₦</span>
+                    <input
+                      className={styles.priceInput}
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={l.unitPrice}
+                      onChange={(e) =>
+                        updateUnitPrice(l.variantId, Number(e.target.value) || 0)
+                      }
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div className={styles.priceEdit}>
+                      <span className={styles.priceLabel}>Carton price ₦</span>
+                      <input
+                        className={styles.priceInput}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={l.cartonPrice}
+                        onChange={(e) =>
+                          updateCartonPrice(l.variantId, Number(e.target.value) || 0)
+                        }
+                      />
+                    </div>
+                    <div className={styles.priceEdit}>
+                      <span className={styles.priceLabel}>
+                        Piece price ₦ ({l.piecesPerCarton} pcs/ctn)
+                      </span>
+                      <input
+                        className={styles.priceInput}
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={l.piecePrice}
+                        onChange={(e) =>
+                          updatePiecePrice(l.variantId, Number(e.target.value) || 0)
+                        }
+                      />
+                    </div>
+                  </>
+                )}
 
                 <div className={styles.priceEdit}>
                   <span className={styles.priceLabel}>Remark</span>
@@ -600,8 +801,16 @@ export default function PosClient({
               notes: notes || undefined,
               items: cart.map((l) => ({
                 variantId: l.variantId,
-                quantity: l.quantity,
-                unitPrice: l.unitPrice,
+                quantity:
+                  l.piecesPerCarton != null
+                    ? l.cartons * l.piecesPerCarton + l.pieces
+                    : l.quantity,
+                unitPrice:
+                  l.piecesPerCarton != null ? l.cartonPrice : l.unitPrice,
+                soldCartons: l.piecesPerCarton != null ? l.cartons : null,
+                soldPieces: l.piecesPerCarton != null ? l.pieces : null,
+                piecesPerCartonSnap: l.piecesPerCarton,
+                piecePrice: l.piecesPerCarton != null ? l.piecePrice : null,
                 remark: l.remark || undefined,
               })),
               payments: payments.map((p) => ({

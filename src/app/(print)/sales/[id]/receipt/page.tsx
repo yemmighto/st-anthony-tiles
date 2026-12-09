@@ -153,7 +153,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ id: st
                   <div className={styles.itemSku}>{l.productVariant.sku}</div>
                 </td>
                 <td className={styles.num}>
-                  {Number(l.quantity)} {l.productVariant.baseUnit}
+                  {l.piecesPerCartonSnap != null ? (
+                    <>
+                      {l.soldCartons ? `${l.soldCartons} ctn` : ""}
+                      {l.soldCartons && l.soldPieces ? " + " : ""}
+                      {l.soldPieces ? `${l.soldPieces} pcs` : ""}
+                    </>
+                  ) : (
+                    <>
+                      {Number(l.quantity)} {l.productVariant.baseUnit}
+                    </>
+                  )}
                 </td>
                 <td className={styles.num}>{formatNaira(Number(l.unitPrice))}</td>
                 <td className={styles.num}>{formatNaira(Number(l.lineTotal))}</td>

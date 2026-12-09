@@ -21,6 +21,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
               select: {
                 sku: true,
                 baseUnit: true,
+                piecesPerCarton: true,
                 product: { select: { name: true } },
               },
             },
@@ -49,6 +50,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         productName: l.productVariant.product.name,
         sku: l.productVariant.sku,
         baseUnit: l.productVariant.baseUnit,
+        piecesPerCarton: l.productVariant.piecesPerCarton,
         systemQty: Number(l.systemQty),
         countedQty: Number(l.countedQty),
         differenceQty: Number(l.differenceQty),

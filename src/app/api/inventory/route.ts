@@ -45,6 +45,7 @@ export async function GET(req: NextRequest) {
             colour: true,
             size: true,
             baseUnit: true,
+            piecesPerCarton: true,
             reorderLevel: true,
             retailPrice: true,
             product: { select: { id: true, name: true } },
@@ -61,6 +62,11 @@ export async function GET(req: NextRequest) {
         const reserved = Number(b.reservedQty);
         const damaged = Number(b.damagedQty);
         const reorderLevel = b.productVariant.reorderLevel ?? 0;
+        const ppc = b.productVariant.piecesPerCarton ?? null;
+        // reorderLevel is stored in CARTONS; onHand is in PIECES for
+        // piece-tracked variants. Compare in the same unit.
+        const reorderLevelInStockUnits =
+          ppc != null && ppc > 0 ? reorderLevel * ppc : reorderLevel;
         return {
           id: b.id,
           location: b.location,
@@ -70,6 +76,7 @@ export async function GET(req: NextRequest) {
             colour: b.productVariant.colour,
             size: b.productVariant.size,
             baseUnit: b.productVariant.baseUnit,
+            piecesPerCarton: ppc,
             reorderLevel,
             retailPrice: b.productVariant.retailPrice
               ? Number(b.productVariant.retailPrice)
@@ -80,7 +87,7 @@ export async function GET(req: NextRequest) {
           reserved,
           damaged,
           available: onHand - reserved,
-          low: onHand <= reorderLevel,
+          low: onHand <= reorderLevelInStockUnits,
           updatedAt: b.updatedAt,
         };
       })

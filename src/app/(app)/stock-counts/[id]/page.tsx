@@ -23,6 +23,7 @@ export default async function StockCountDetailPage({
             select: {
               sku: true,
               baseUnit: true,
+              piecesPerCarton: true,
               product: { select: { name: true } },
             },
           },
@@ -76,6 +77,7 @@ export default async function StockCountDetailPage({
           productName: l.productVariant.product.name,
           sku: l.productVariant.sku,
           baseUnit: l.productVariant.baseUnit,
+          piecesPerCarton: l.productVariant.piecesPerCarton,
           systemQty: Number(l.systemQty),
           countedQty: Number(l.countedQty),
           differenceQty: Number(l.differenceQty),

@@ -394,6 +394,10 @@ model SaleLine {
   unitCostSnapshot Decimal? @db.Decimal(14, 2)
   notes            String?
   remark           String? // e.g. "China" | "PNT" — presets from Business.settings.remarkPresets
+  soldCartons         Int?     // whole cartons (piece-tracked variants)
+  soldPieces          Int?     // 0 to (piecesPerCartonSnap - 1)
+  piecesPerCartonSnap Int?     // snapshot of variant.piecesPerCarton at sale time
+  piecePriceUsed      Decimal? @db.Decimal(14, 2)  // per-piece price used on this line
 
   sale           Sale           @relation(fields: [saleId], references: [id], onDelete: Cascade)
   productVariant ProductVariant @relation(fields: [productVariantId], references: [id])

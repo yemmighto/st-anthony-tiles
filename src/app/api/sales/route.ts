@@ -21,6 +21,10 @@ const saleSchema = z.object({
         unitPrice: z.coerce.number().nonnegative().optional(),
         discount: z.coerce.number().nonnegative().optional(),
         remark: z.string().max(50).optional().nullable(),
+        soldCartons: z.number().int().nonnegative().optional().nullable(),
+        soldPieces: z.number().int().nonnegative().optional().nullable(),
+        piecesPerCartonSnap: z.number().int().positive().optional().nullable(),
+        piecePrice: z.coerce.number().nonnegative().optional().nullable(),
       })
     )
     .min(1),
