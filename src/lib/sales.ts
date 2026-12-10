@@ -189,7 +189,11 @@ export async function finalizeSale(
       unitPrice,
       discount,
       lineTotal: lineNet,
-      unitCostSnapshot: v.purchaseCost ? Number(v.purchaseCost) : null,
+      unitCostSnapshot: v.purchaseCost
+        ? (v.piecesPerCarton != null && v.piecesPerCarton > 0
+            ? Number(v.purchaseCost) / v.piecesPerCarton
+            : Number(v.purchaseCost))
+        : null,
       remark: item.remark?.toString().trim() || null,
       soldCartons,
       soldPieces,
