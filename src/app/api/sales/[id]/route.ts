@@ -20,8 +20,13 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
             productVariant: {
               select: {
                 sku: true, baseUnit: true,
+                piecesPerCarton: true,
                 product: { select: { name: true } },
               },
+            },
+            returnLines: {
+              where: { returnRecord: { status: "completed" } },
+              select: { quantity: true },
             },
           },
         },
@@ -59,6 +64,12 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         unitPrice: Number(l.unitPrice),
         discount: Number(l.discount),
         lineTotal: Number(l.lineTotal),
+        piecesPerCarton: l.productVariant.piecesPerCarton,
+        piecesPerCartonSnap: l.piecesPerCartonSnap,
+        alreadyReturned: l.returnLines.reduce(
+          (s, r) => s + Number(r.quantity),
+          0
+        ),
       })),
       payments: sale.payments.map((p) => ({
         id: p.id,

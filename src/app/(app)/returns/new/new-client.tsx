@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../returns.module.css";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
+import { PieceCounter } from "../../inventory/piece-counter";
 
 type SaleSummary = {
   id: string;
@@ -17,20 +19,26 @@ type SaleSummary = {
   linesCount: number;
 };
 
+type SaleDetailLine = {
+  id: string;
+  productName: string;
+  sku: string;
+  baseUnit: string;
+  quantity: number; // pieces for piece-tracked, base units otherwise
+  unitPrice: number;
+  lineTotal: number;
+  piecesPerCarton: number | null;
+  piecesPerCartonSnap: number | null;
+  alreadyReturned: number;
+  maxReturnable: number;
+  effectiveUnitPrice: number; // lineTotal / quantity (server-computed)
+};
+
 type SaleDetail = {
   id: string;
   invoiceNumber: string;
   customer: { id: string; name: string } | null;
-  lines: {
-    id: string;
-    productName: string;
-    sku: string;
-    baseUnit: string;
-    quantity: number;
-    unitPrice: number;
-    alreadyReturned: number;
-    maxReturnable: number;
-  }[];
+  lines: SaleDetailLine[];
 };
 
 type LineState = {
@@ -38,9 +46,14 @@ type LineState = {
   productName: string;
   sku: string;
   baseUnit: string;
-  unitPrice: number;
-  maxReturnable: number;
+  piecesPerCarton: number | null;
+  effectiveUnitPrice: number; // lineTotal / soldQty
+  maxReturnable: number; // in pieces for piece-tracked
+  // Legacy: single qty
   quantity: string;
+  // Piece-tracked: cartons + pieces
+  cartons: number;
+  pieces: number;
   condition: "sellable" | "damaged" | "write_off";
 };
 
@@ -67,7 +80,6 @@ export default function NewReturnClient({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Search sales (with balance or any sale)
   useEffect(() => {
     if (!pickingSale) return;
     const t = setTimeout(async () => {
@@ -106,25 +118,37 @@ export default function NewReturnClient({
         baseUnit: string;
         quantity: number;
         unitPrice: number;
+        lineTotal: number;
+        piecesPerCarton: number | null;
+        piecesPerCartonSnap: number | null;
+        alreadyReturned: number;
       }[];
     };
 
-    // We don't have "alreadyReturned" from the sale detail endpoint yet,
-    // so treat maxReturnable = quantity for now (backend still enforces).
     const expanded: SaleDetail = {
       id: detail.id,
       invoiceNumber: detail.invoiceNumber,
       customer: detail.customer,
-      lines: detail.lines.map((l) => ({
-        id: l.id,
-        productName: l.productName,
-        sku: l.sku,
-        baseUnit: l.baseUnit,
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        alreadyReturned: 0,
-        maxReturnable: l.quantity,
-      })),
+      lines: detail.lines.map((l) => {
+        const ppc = l.piecesPerCarton ?? l.piecesPerCartonSnap ?? null;
+        const maxReturnable = Math.max(0, l.quantity - l.alreadyReturned);
+        const effectiveUnitPrice =
+          l.quantity > 0 ? l.lineTotal / l.quantity : l.unitPrice;
+        return {
+          id: l.id,
+          productName: l.productName,
+          sku: l.sku,
+          baseUnit: l.baseUnit,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          lineTotal: l.lineTotal,
+          piecesPerCarton: ppc,
+          piecesPerCartonSnap: l.piecesPerCartonSnap,
+          alreadyReturned: l.alreadyReturned,
+          maxReturnable,
+          effectiveUnitPrice,
+        };
+      }),
     };
     setSale(expanded);
     setLines(
@@ -133,15 +157,17 @@ export default function NewReturnClient({
         productName: l.productName,
         sku: l.sku,
         baseUnit: l.baseUnit,
-        unitPrice: l.unitPrice,
+        piecesPerCarton: l.piecesPerCarton,
+        effectiveUnitPrice: l.effectiveUnitPrice,
         maxReturnable: l.maxReturnable,
         quantity: "",
+        cartons: 0,
+        pieces: 0,
         condition: "sellable",
       }))
     );
   }
 
-  // If we arrived from an order detail page with ?saleId=, auto-load it
   useEffect(() => {
     if (initialSaleId && !sale && !loadingSale) {
       pickSale(initialSaleId);
@@ -153,11 +179,19 @@ export default function NewReturnClient({
     setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   }
 
-  const selectedLines = lines.filter((l) => Number(l.quantity) > 0);
-  const totalCredit = selectedLines.reduce(
-    (s, l) => s + (Number(l.quantity) || 0) * l.unitPrice,
-    0
-  );
+  function returnTotalPieces(l: LineState): number {
+    if (l.piecesPerCarton != null) {
+      return l.cartons * l.piecesPerCarton + l.pieces;
+    }
+    return Number(l.quantity) || 0;
+  }
+
+  function lineCredit(l: LineState): number {
+    return returnTotalPieces(l) * l.effectiveUnitPrice;
+  }
+
+  const selectedLines = lines.filter((l) => returnTotalPieces(l) > 0);
+  const totalCredit = selectedLines.reduce((s, l) => s + lineCredit(l), 0);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -176,8 +210,11 @@ export default function NewReturnClient({
       return;
     }
     for (const l of selectedLines) {
-      if (Number(l.quantity) > l.maxReturnable + 0.001) {
-        setError(`Return of ${l.quantity} exceeds returnable ${l.maxReturnable} for ${l.productName}`);
+      const total = returnTotalPieces(l);
+      if (total > l.maxReturnable + 0.001) {
+        setError(
+          `Return of ${total} exceeds returnable ${l.maxReturnable} for ${l.productName}`
+        );
         return;
       }
     }
@@ -192,7 +229,7 @@ export default function NewReturnClient({
         notes: notes.trim() || undefined,
         lines: selectedLines.map((l) => ({
           saleLineId: l.saleLineId,
-          quantity: Number(l.quantity),
+          quantity: returnTotalPieces(l), // always in pieces for piece-tracked
           condition: l.condition,
         })),
       }),
@@ -247,7 +284,6 @@ export default function NewReturnClient({
       {error && <div className={styles.error}>{error}</div>}
 
       <form onSubmit={submit}>
-        {/* ── Pick a sale ── */}
         <div className={styles.card}>
           <div className={styles.cardHeader}>
             <h2 className={styles.cardTitle}>Original sale</h2>
@@ -324,7 +360,6 @@ export default function NewReturnClient({
           )}
         </div>
 
-        {/* ── Line selection ── */}
         {sale && (
           <div className={styles.card}>
             <div className={styles.cardHeader}>
@@ -338,27 +373,40 @@ export default function NewReturnClient({
                     <div className={styles.lineName}>{l.productName}</div>
                     <div className={styles.lineSku}>
                       {l.sku} · {l.baseUnit}
+                      {l.piecesPerCarton ? ` (${l.piecesPerCarton}/ctn)` : ""}
                     </div>
                   </div>
                   <div style={{ textAlign: "right", fontSize: 12 }} className={styles.muted}>
-                    Sold qty: {l.maxReturnable} <br />
-                    Unit: {formatNaira(l.unitPrice)}
+                    Returnable: <strong>{formatStock(l.maxReturnable, l.piecesPerCarton, l.baseUnit)}</strong>
+                    <br />
+                    Effective: {formatNaira(l.effectiveUnitPrice)}
+                    {l.piecesPerCarton ? " /pc" : ` /${l.baseUnit}`}
                   </div>
                 </div>
 
                 <div className={styles.grid2}>
                   <div className={styles.field} style={{ marginBottom: 0 }}>
                     <label className={styles.label}>Return quantity</label>
-                    <input
-                      className={styles.input}
-                      type="number"
-                      step="0.001"
-                      min="0"
-                      max={l.maxReturnable}
-                      value={l.quantity}
-                      onChange={(e) => updateLine(i, { quantity: e.target.value })}
-                      placeholder="0"
-                    />
+                    {l.piecesPerCarton == null ? (
+                      <input
+                        className={styles.input}
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        max={l.maxReturnable}
+                        value={l.quantity}
+                        onChange={(e) => updateLine(i, { quantity: e.target.value })}
+                        placeholder="0"
+                      />
+                    ) : (
+                      <PieceCounter
+                        cartons={l.cartons}
+                        pieces={l.pieces}
+                        piecesPerCarton={l.piecesPerCarton}
+                        onChangeCartons={(v) => updateLine(i, { cartons: v })}
+                        onChangePieces={(v) => updateLine(i, { pieces: v })}
+                      />
+                    )}
                   </div>
                   <div className={styles.field} style={{ marginBottom: 0 }}>
                     <label className={styles.label}>Line credit</label>
@@ -366,7 +414,7 @@ export default function NewReturnClient({
                       className={styles.input}
                       type="text"
                       readOnly
-                      value={formatNaira((Number(l.quantity) || 0) * l.unitPrice)}
+                      value={formatNaira(lineCredit(l))}
                       style={{ background: "var(--color-surface-alt)" }}
                     />
                   </div>
@@ -406,7 +454,6 @@ export default function NewReturnClient({
           </div>
         )}
 
-        {/* ── Details ── */}
         {sale && (
           <div className={styles.card}>
             <div className={styles.cardHeader}>

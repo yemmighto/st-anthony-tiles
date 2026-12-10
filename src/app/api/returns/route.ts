@@ -155,15 +155,24 @@ export async function POST(req: NextRequest) {
     await prisma.returnLine.createMany({
       data: input.lines.map((l) => {
         const sl = lineMap.get(l.saleLineId)!;
-        const unitPrice = Number(sl.unitPrice);
         const qty = Number(l.quantity);
+        // Effective per-unit price = what the customer actually paid per sale
+        // unit (piece for piece-tracked, carton/base-unit for legacy).
+        // This is correct for:
+        //   - Legacy sales with no discount: lineTotal/qty == unitPrice
+        //   - Legacy sales with discount: refunds proportionally, not at
+        //     pre-discount unitPrice (fixes prior overcredit)
+        //   - Piece sales: lineTotal/qty == average per-piece price
+        const soldQty = Number(sl.quantity);
+        const effectiveUnitPrice =
+          soldQty > 0 ? Number(sl.lineTotal) / soldQty : Number(sl.unitPrice);
         return {
           returnId: created_.id,
           saleLineId: l.saleLineId,
           productVariantId: sl.productVariantId,
           quantity: dec(qty),
-          unitPrice: dec(unitPrice),
-          lineCredit: dec(qty * unitPrice),
+          unitPrice: dec(effectiveUnitPrice),
+          lineCredit: dec(qty * effectiveUnitPrice),
           condition: l.condition,
           notes: l.notes || null,
         };

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import styles from "../supplier-returns.module.css";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
+import { PieceCounter } from "../../inventory/piece-counter";
 
 type ReceiptSummary = {
   id: string;
@@ -16,20 +18,23 @@ type ReceiptSummary = {
   balanceDue: number;
 };
 
+type ReceiptDetailLine = {
+  id: string;
+  productName: string;
+  sku: string;
+  baseUnit: string;
+  acceptedQty: number; // pieces for piece-tracked
+  unitCost: number; // per-piece for piece-tracked
+  piecesPerCartonSnap: number | null;
+  alreadyReturned: number;
+  maxReturnable: number;
+};
+
 type ReceiptDetail = {
   id: string;
   receiptNumber: string;
   supplier: { id: string; name: string } | null;
-  lines: {
-    id: string;
-    productName: string;
-    sku: string;
-    baseUnit: string;
-    acceptedQty: number;
-    alreadyReturned: number;
-    maxReturnable: number;
-    unitCost: number;
-  }[];
+  lines: ReceiptDetailLine[];
 };
 
 type LineState = {
@@ -37,9 +42,12 @@ type LineState = {
   productName: string;
   sku: string;
   baseUnit: string;
-  unitCost: number;
+  piecesPerCarton: number | null;
+  unitCost: number; // per-piece for piece-tracked, per-unit otherwise
   maxReturnable: number;
-  quantity: string;
+  quantity: string; // legacy
+  cartons: number; // piece-tracked
+  pieces: number;
 };
 
 export default function NewSupplierReturnClient() {
@@ -60,7 +68,6 @@ export default function NewSupplierReturnClient() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  // Search confirmed goods receipts
   useEffect(() => {
     if (!pickingReceipt) return;
     setLoadingReceipts(true);
@@ -101,11 +108,10 @@ export default function NewSupplierReturnClient() {
         baseUnit: string;
         acceptedQty: number;
         unitCost: number;
+        piecesPerCartonSnap: number | null;
       }[];
     };
 
-    // Note: the existing receipt detail endpoint may not return "alreadyReturned".
-    // Backend still enforces the limit on POST.
     const expanded: ReceiptDetail = {
       id: detail.id,
       receiptNumber: detail.receiptNumber,
@@ -116,9 +122,10 @@ export default function NewSupplierReturnClient() {
         sku: l.sku,
         baseUnit: l.baseUnit,
         acceptedQty: l.acceptedQty,
+        unitCost: l.unitCost,
+        piecesPerCartonSnap: l.piecesPerCartonSnap ?? null,
         alreadyReturned: 0,
         maxReturnable: l.acceptedQty,
-        unitCost: l.unitCost,
       })),
     };
     setReceipt(expanded);
@@ -128,9 +135,12 @@ export default function NewSupplierReturnClient() {
         productName: l.productName,
         sku: l.sku,
         baseUnit: l.baseUnit,
+        piecesPerCarton: l.piecesPerCartonSnap,
         unitCost: l.unitCost,
         maxReturnable: l.maxReturnable,
         quantity: "",
+        cartons: 0,
+        pieces: 0,
       }))
     );
   }
@@ -139,9 +149,16 @@ export default function NewSupplierReturnClient() {
     setLines((ls) => ls.map((l, i) => (i === idx ? { ...l, ...patch } : l)));
   }
 
-  const selectedLines = lines.filter((l) => Number(l.quantity) > 0);
+  function returnTotal(l: LineState): number {
+    if (l.piecesPerCarton != null) {
+      return l.cartons * l.piecesPerCarton + l.pieces;
+    }
+    return Number(l.quantity) || 0;
+  }
+
+  const selectedLines = lines.filter((l) => returnTotal(l) > 0);
   const totalCredit = selectedLines.reduce(
-    (s, l) => s + (Number(l.quantity) || 0) * l.unitCost,
+    (s, l) => s + returnTotal(l) * l.unitCost,
     0
   );
 
@@ -162,9 +179,10 @@ export default function NewSupplierReturnClient() {
       return;
     }
     for (const l of selectedLines) {
-      if (Number(l.quantity) > l.maxReturnable + 0.001) {
+      const total = returnTotal(l);
+      if (total > l.maxReturnable + 0.001) {
         setError(
-          `Return of ${l.quantity} exceeds returnable ${l.maxReturnable} for ${l.productName}`
+          `Return of ${total} exceeds returnable ${l.maxReturnable} for ${l.productName}`
         );
         return;
       }
@@ -180,7 +198,7 @@ export default function NewSupplierReturnClient() {
         notes: notes.trim() || undefined,
         lines: selectedLines.map((l) => ({
           goodsReceiptLineId: l.goodsReceiptLineId,
-          quantity: Number(l.quantity),
+          quantity: returnTotal(l),
         })),
       }),
     });
@@ -219,7 +237,6 @@ export default function NewSupplierReturnClient() {
       {error && <div className={styles.error}>{error}</div>}
 
       <form onSubmit={submit}>
-        {/* ── Pick a receipt ── */}
         <div className={styles.card}>
           <div className={styles.cardHeader}>
             <h2 className={styles.cardTitle}>Original goods receipt</h2>
@@ -250,14 +267,10 @@ export default function NewSupplierReturnClient() {
                 />
               </div>
 
-              {loadingReceipts && (
-                <div className={styles.muted}>Searching…</div>
-              )}
+              {loadingReceipts && <div className={styles.muted}>Searching…</div>}
 
               {!loadingReceipts && receipts.length === 0 && query && (
-                <div className={styles.muted}>
-                  No matching confirmed receipts.
-                </div>
+                <div className={styles.muted}>No matching confirmed receipts.</div>
               )}
 
               {receipts.length > 0 && (
@@ -270,9 +283,7 @@ export default function NewSupplierReturnClient() {
                     >
                       <div className={styles.pickRowTop}>
                         <div>
-                          <div className={styles.pickTitle}>
-                            {r.receiptNumber}
-                          </div>
+                          <div className={styles.pickTitle}>{r.receiptNumber}</div>
                           <div className={styles.pickMeta}>
                             {r.supplier?.name ?? "Unknown supplier"} ·{" "}
                             {r.location?.name ?? "—"}
@@ -301,9 +312,7 @@ export default function NewSupplierReturnClient() {
             </>
           )}
 
-          {loadingReceipt && (
-            <div className={styles.muted}>Loading receipt…</div>
-          )}
+          {loadingReceipt && <div className={styles.muted}>Loading receipt…</div>}
 
           {receipt && !pickingReceipt && (
             <>
@@ -317,7 +326,6 @@ export default function NewSupplierReturnClient() {
           )}
         </div>
 
-        {/* ── Line selection ── */}
         {receipt && (
           <div className={styles.card}>
             <div className={styles.cardHeader}>
@@ -331,29 +339,42 @@ export default function NewSupplierReturnClient() {
                     <div className={styles.lineName}>{l.productName}</div>
                     <div className={styles.lineSku}>
                       {l.sku} · {l.baseUnit}
+                      {l.piecesPerCarton ? ` (${l.piecesPerCarton}/ctn)` : ""}
                     </div>
                   </div>
                   <div style={{ textAlign: "right", fontSize: 12 }} className={styles.muted}>
-                    Received: {l.maxReturnable} <br />
-                    Unit: {formatNaira(l.unitCost)}
+                    Returnable: <strong>{formatStock(l.maxReturnable, l.piecesPerCarton, l.baseUnit)}</strong>
+                    <br />
+                    Cost: {formatNaira(l.unitCost)}
+                    {l.piecesPerCarton ? " /pc" : ` /${l.baseUnit}`}
                   </div>
                 </div>
 
                 <div className={styles.grid2}>
                   <div className={styles.field} style={{ marginBottom: 0 }}>
                     <label className={styles.label}>Return quantity</label>
-                    <input
-                      className={styles.input}
-                      type="number"
-                      step="0.001"
-                      min="0"
-                      max={l.maxReturnable}
-                      value={l.quantity}
-                      onChange={(e) =>
-                        updateLine(i, { quantity: e.target.value })
-                      }
-                      placeholder="0"
-                    />
+                    {l.piecesPerCarton == null ? (
+                      <input
+                        className={styles.input}
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        max={l.maxReturnable}
+                        value={l.quantity}
+                        onChange={(e) =>
+                          updateLine(i, { quantity: e.target.value })
+                        }
+                        placeholder="0"
+                      />
+                    ) : (
+                      <PieceCounter
+                        cartons={l.cartons}
+                        pieces={l.pieces}
+                        piecesPerCarton={l.piecesPerCarton}
+                        onChangeCartons={(v) => updateLine(i, { cartons: v })}
+                        onChangePieces={(v) => updateLine(i, { pieces: v })}
+                      />
+                    )}
                   </div>
                   <div className={styles.field} style={{ marginBottom: 0 }}>
                     <label className={styles.label}>Line credit</label>
@@ -361,9 +382,7 @@ export default function NewSupplierReturnClient() {
                       className={styles.input}
                       type="text"
                       readOnly
-                      value={formatNaira(
-                        (Number(l.quantity) || 0) * l.unitCost
-                      )}
+                      value={formatNaira(returnTotal(l) * l.unitCost)}
                       style={{ background: "var(--color-surface-alt)" }}
                     />
                   </div>
@@ -373,7 +392,6 @@ export default function NewSupplierReturnClient() {
           </div>
         )}
 
-        {/* ── Details ── */}
         {receipt && (
           <div className={styles.card}>
             <div className={styles.cardHeader}>
@@ -430,9 +448,7 @@ export default function NewSupplierReturnClient() {
           <button
             type="submit"
             className={styles.primaryBtn}
-            disabled={
-              !receipt || selectedLines.length === 0 || saving
-            }
+            disabled={!receipt || selectedLines.length === 0 || saving}
           >
             {saving ? "Creating…" : "Save draft return"}
           </button>
