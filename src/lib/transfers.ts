@@ -65,6 +65,20 @@ export async function dispatchTransfer(
       );
     }
 
+    // Snapshot source WAC BEFORE the outflow posts, so receive can
+    // carry it forward. This preserves the source's landed cost across
+    // branches whose WAC differs due to purchase timing.
+    const sourceBal = await tx.inventoryBalance.findUnique({
+      where: {
+        locationId_productVariantId: {
+          locationId: transfer.sourceLocationId,
+          productVariantId: line.productVariantId,
+        },
+      },
+      select: { averageCost: true },
+    });
+    const sourceAverageCost = sourceBal ? Number(sourceBal.averageCost) : 0;
+
     await postStockMovement(tx, {
       businessId,
       locationId: transfer.sourceLocationId,
@@ -79,7 +93,10 @@ export async function dispatchTransfer(
 
     await tx.stockTransferLine.update({
       where: { id: d.lineId },
-      data: { dispatchedQty: dec(d.dispatchedQty) },
+      data: {
+        dispatchedQty: dec(d.dispatchedQty),
+        sourceAverageCost: dec(sourceAverageCost),
+      },
     });
   }
 
@@ -185,7 +202,9 @@ export async function receiveTransfer(
       },
     });
 
-    // Only accepted qty hits destination on-hand
+    // Only accepted qty hits destination on-hand. Carry source's
+    // averageCost as the inbound unitCost so WAC reflects true landed
+    // cost, not destination's pre-existing blend.
     if (l.acceptedQty > 0) {
       await postStockMovement(tx, {
         businessId,
@@ -193,6 +212,7 @@ export async function receiveTransfer(
         productVariantId: tLine.productVariantId,
         movementType: "transfer_in",
         quantityDelta: l.acceptedQty,
+        unitCost: tLine.sourceAverageCost ? Number(tLine.sourceAverageCost) : null,
         referenceType: "stock_transfer",
         referenceId: transfer.id,
         userId,
@@ -340,6 +360,7 @@ export async function resolveDiscrepancy(
         productVariantId: tLine.line.productVariantId,
         movementType: "transfer_in",
         quantityDelta: l.qty,
+        unitCost: tLine.line.sourceAverageCost ? Number(tLine.line.sourceAverageCost) : null,
         referenceType: "stock_transfer",
         referenceId: transfer.id,
         userId,

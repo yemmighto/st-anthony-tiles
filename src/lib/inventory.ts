@@ -48,8 +48,10 @@ export async function postStockMovement(
     userId,
     notes,
     allowNegative = false,
-    unitCost = null,
+    unitCost: rawUnitCost = null,
   } = params;
+
+  let unitCost = rawUnitCost;
 
   if (!Number.isFinite(quantityDelta) || quantityDelta === 0) {
     throw new Error("quantityDelta must be a non-zero number");
@@ -99,6 +101,23 @@ export async function postStockMovement(
       notes: notes ?? null,
     },
   });
+
+  // 4b) Auto-seed WAC on first inflow when caller didn't pass unitCost.
+  // Fires only when current WAC is 0 (never overwrites a real average).
+  // Covers: manual adjustments, stock count overshoots, transfer-in
+  // fallback, customer returns when original COGS unavailable.
+  if (unitCost == null && quantityDelta > 0 && currentAvg === 0) {
+    const variant = await tx.productVariant.findUnique({
+      where: { id: productVariantId },
+      select: { purchaseCost: true, piecesPerCarton: true },
+    });
+    if (variant?.purchaseCost != null && Number(variant.purchaseCost) > 0) {
+      unitCost =
+        variant.piecesPerCarton != null && variant.piecesPerCarton > 0
+          ? Number(variant.purchaseCost) / variant.piecesPerCarton
+          : Number(variant.purchaseCost);
+    }
+  }
 
   // 5) Compute new average cost (only for positive inflow with unitCost provided)
   let newAverageCost: number | undefined;

@@ -774,6 +774,10 @@ model StockTransferLine {
   dispatchedQty    Decimal @default(0) @db.Decimal(14, 3)
   receivedQty      Decimal @default(0) @db.Decimal(14, 3)
   discrepancyQty   Decimal @default(0) @db.Decimal(14, 3)
+  // Snapshot of source location's averageCost at dispatch time. Used at
+  // receive to carry the source's landed cost forward — prevents WAC
+  // drift when transferring between branches with different stock ages.
+  sourceAverageCost Decimal? @db.Decimal(18, 6)
   piecesPerCartonSnap Int?
   notes            String?
 

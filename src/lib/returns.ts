@@ -98,6 +98,7 @@ export async function completeReturn(
     qty: number;
     condition: string;
     unitPrice: number;
+    unitCost: number | null;
     lineCredit: number;
   }> = [];
 
@@ -120,6 +121,11 @@ export async function completeReturn(
       qty: requested,
       condition: l.condition,
       unitPrice: Number(l.unitPrice),
+      // Restock at ORIGINAL COGS (per-piece snapshot from the sale line),
+      // not current variant purchaseCost — prevents WAC drift on returns.
+      unitCost: l.saleLine.unitCostSnapshot
+        ? Number(l.saleLine.unitCostSnapshot)
+        : null,
       lineCredit: Number(l.lineCredit),
     });
   }
@@ -140,13 +146,14 @@ export async function completeReturn(
   for (const m of movements) {
     if (m.qty <= 0) continue;
     if (m.condition === "sellable") {
-      // Bring stock back in
+      // Bring stock back in at original COGS (WAC preserved)
       await postStockMovement(tx, {
         businessId,
         locationId: ret.locationId,
         productVariantId: m.variantId,
         movementType: "customer_return",
         quantityDelta: m.qty,
+        unitCost: m.unitCost,
         referenceType: "return",
         referenceId: ret.id,
         userId,

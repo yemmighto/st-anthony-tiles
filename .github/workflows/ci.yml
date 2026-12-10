@@ -58,6 +58,8 @@ jobs:
             JOIN product_variants pv ON pv.id = ib.\"productVariantId\"
             WHERE pv.\"piecesPerCarton\" IS NOT NULL
               AND pv.\"piecesPerCarton\" > 0
+              AND pv.\"purchaseCost\" IS NOT NULL
+              AND pv.\"purchaseCost\" > 0
               AND ib.\"onHandQty\" > 0
               AND ib.\"averageCost\" = 0
           " 2>&1)
