@@ -48,6 +48,46 @@ jobs:
           test -d .next || (echo "✗ .next missing" && exit 1)
           echo "✓ Build succeeded"
 
+      - name: Verify prod inventory averageCost consistency
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          BROKEN=$(psql "$PROD_DATABASE_URL" -tAc "
+            SELECT COUNT(*)::int FROM inventory_balances ib
+            JOIN product_variants pv ON pv.id = ib.\"productVariantId\"
+            WHERE pv.\"piecesPerCarton\" IS NOT NULL
+              AND pv.\"piecesPerCarton\" > 0
+              AND ib.\"onHandQty\" > 0
+              AND ib.\"averageCost\" = 0
+          " 2>&1)
+          echo "Zero-cost rows with stock: $BROKEN"
+          if [ "$BROKEN" != "0" ]; then
+            echo "::error::Expected 0, got: $BROKEN — inventory_balances.averageCost is 0 for piece-tracked variants with on-hand stock. Valuation report will show ₦0 for these. Check /api/inventory/opening passes unitCost to postStockMovement."
+            exit 1
+          fi
+          echo "✓ All piece-tracked balances have non-zero averageCost"
+
+      - name: Verify prod inventory averageCost consistency
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          PROD_DATABASE_URL: ${{ secrets.PROD_DATABASE_URL }}
+        run: |
+          BROKEN=$(psql "$PROD_DATABASE_URL" -tAc "
+            SELECT COUNT(*)::int FROM inventory_balances ib
+            JOIN product_variants pv ON pv.id = ib.\"productVariantId\"
+            WHERE pv.\"piecesPerCarton\" IS NOT NULL
+              AND pv.\"piecesPerCarton\" > 0
+              AND ib.\"onHandQty\" > 0
+              AND ib.\"averageCost\" = 0
+          " 2>&1)
+          echo "Zero-cost rows with stock: $BROKEN"
+          if [ "$BROKEN" != "0" ]; then
+            echo "::error::Expected 0, got: $BROKEN — inventory_balances.averageCost is 0 for piece-tracked variants with on-hand stock. Valuation report will show ₦0 for these. Check /api/inventory/opening passes unitCost to postStockMovement."
+            exit 1
+          fi
+          echo "✓ All piece-tracked balances have non-zero averageCost"
+
       - name: Verify prod sale_lines COGS consistency
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

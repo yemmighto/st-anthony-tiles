@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requirePagePermission } from "@/lib/rbac-server";
 import { getInventoryValuation } from "@/lib/reports";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
 import styles from "../reports.module.css";
 import ExportTableButton from "@/components/ExportTableButton";
 
@@ -58,13 +59,25 @@ export default async function InventoryValuationPage({
           <div className={styles.kpiValue}>{formatNaira(valuation.totalValue)}</div>
         </div>
         <div className={styles.kpi}>
-          <div className={styles.kpiLabel}>Total units (mixed)</div>
-          <div className={styles.kpiValue}>{valuation.totalUnits.toLocaleString()}</div>
-        </div>
-        <div className={styles.kpi}>
           <div className={styles.kpiLabel}>Distinct variants</div>
           <div className={styles.kpiValue}>{valuation.rows.length}</div>
         </div>
+        {valuation.pieceTrackedPieces > 0 && (
+          <div className={styles.kpi}>
+            <div className={styles.kpiLabel}>Pieces on hand (piece-tracked)</div>
+            <div className={styles.kpiValue}>
+              {valuation.pieceTrackedPieces.toLocaleString()}
+            </div>
+          </div>
+        )}
+        {valuation.legacyUnits > 0 && (
+          <div className={styles.kpi}>
+            <div className={styles.kpiLabel}>Units on hand (legacy)</div>
+            <div className={styles.kpiValue}>
+              {valuation.legacyUnits.toLocaleString()}
+            </div>
+          </div>
+        )}
       </div>
 
       {valuation.rows.length === 0 ? (
@@ -90,9 +103,14 @@ export default async function InventoryValuationPage({
                   {r.sku}
                 </td>
                 <td className={styles.num}>
-                  {r.onHand} <span className={styles.muted}>{r.baseUnit}</span>
+                  {formatStock(r.onHand, r.piecesPerCarton, r.baseUnit)}
                 </td>
-                <td className={styles.num}>{formatNaira(r.averageCost)}</td>
+                <td className={styles.num}>
+                  {formatNaira(r.averageCost)}
+                  <span className={styles.muted} style={{ fontSize: 11 }}>
+                    {r.piecesPerCarton != null ? " /pc" : ` /${r.baseUnit}`}
+                  </span>
+                </td>
                 <td className={styles.num}><strong>{formatNaira(r.value)}</strong></td>
               </tr>
             ))}

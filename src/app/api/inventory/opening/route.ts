@@ -30,9 +30,19 @@ export async function POST(req: NextRequest) {
         id: input.productVariantId,
         product: { businessId: ctx.session.businessId },
       },
-      select: { id: true, sku: true },
+      select: { id: true, sku: true, piecesPerCarton: true, purchaseCost: true },
     });
     if (!variant) return fail("Product variant not found", 404);
+
+    // Landed unit cost for WAC — per-piece for piece-tracked variants,
+    // per-base-unit for legacy. Without this, postStockMovement leaves
+    // averageCost = 0 for every opening load.
+    const unitCost =
+      variant.purchaseCost != null
+        ? (variant.piecesPerCarton != null && variant.piecesPerCarton > 0
+            ? Number(variant.purchaseCost) / variant.piecesPerCarton
+            : Number(variant.purchaseCost))
+        : null;
 
     const result = await prisma.$transaction(async (tx) =>
       postStockMovement(tx, {
@@ -44,6 +54,7 @@ export async function POST(req: NextRequest) {
         referenceType: "opening",
         userId: ctx.session.userId,
         notes: input.notes,
+        unitCost,
       })
     );
 

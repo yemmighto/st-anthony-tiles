@@ -741,6 +741,7 @@ export type InventoryValuationRow = {
   sku: string;
   productName: string;
   baseUnit: string;
+  piecesPerCarton: number | null;
   onHand: number;
   averageCost: number;
   value: number;
@@ -750,7 +751,12 @@ export async function getInventoryValuation(
   prisma: PrismaClient,
   businessId: string,
   locationIds: string[]
-): Promise<{ rows: InventoryValuationRow[]; totalValue: number; totalUnits: number }> {
+): Promise<{
+  rows: InventoryValuationRow[];
+  totalValue: number;
+  pieceTrackedPieces: number;
+  legacyUnits: number;
+}> {
   const balances = await prisma.inventoryBalance.findMany({
     where: { locationId: { in: locationIds } },
     include: {
@@ -759,6 +765,7 @@ export async function getInventoryValuation(
         select: {
           sku: true,
           baseUnit: true,
+          piecesPerCarton: true,
           product: { select: { name: true } },
         },
       },
@@ -775,6 +782,7 @@ export async function getInventoryValuation(
       sku: b.productVariant.sku,
       productName: b.productVariant.product.name,
       baseUnit: b.productVariant.baseUnit,
+      piecesPerCarton: b.productVariant.piecesPerCarton,
       onHand,
       averageCost: avgCost,
       value: onHand * avgCost,
@@ -782,9 +790,21 @@ export async function getInventoryValuation(
   });
 
   const totalValue = rows.reduce((s, r) => s + r.value, 0);
-  const totalUnits = rows.reduce((s, r) => s + r.onHand, 0);
+  // Piece-tracked onHand is in PIECES, legacy is in base units (cartons etc).
+  // Never sum them together — split by unit family.
+  const pieceTrackedPieces = rows
+    .filter((r) => r.piecesPerCarton != null)
+    .reduce((s, r) => s + r.onHand, 0);
+  const legacyUnits = rows
+    .filter((r) => r.piecesPerCarton == null)
+    .reduce((s, r) => s + r.onHand, 0);
 
-  return { rows: rows.sort((a, b) => b.value - a.value), totalValue, totalUnits };
+  return {
+    rows: rows.sort((a, b) => b.value - a.value),
+    totalValue,
+    pieceTrackedPieces,
+    legacyUnits,
+  };
 }
 
 // ─────────────────────────────────────────────────
