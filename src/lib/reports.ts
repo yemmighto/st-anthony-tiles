@@ -754,7 +754,12 @@ export async function getInventoryValuation(
 ): Promise<{
   rows: InventoryValuationRow[];
   totalValue: number;
-  pieceTrackedPieces: number;
+  pieceTrackedByVariant: Array<{
+    sku: string;
+    productName: string;
+    piecesPerCarton: number;
+    totalPieces: number;
+  }>;
   legacyUnits: number;
 }> {
   const balances = await prisma.inventoryBalance.findMany({
@@ -790,11 +795,32 @@ export async function getInventoryValuation(
   });
 
   const totalValue = rows.reduce((s, r) => s + r.value, 0);
+
   // Piece-tracked onHand is in PIECES, legacy is in base units (cartons etc).
-  // Never sum them together — split by unit family.
-  const pieceTrackedPieces = rows
-    .filter((r) => r.piecesPerCarton != null)
-    .reduce((s, r) => s + r.onHand, 0);
+  // Never sum pieces from different variants — ppc values differ, so the
+  // total would be meaningless. Group per variant instead.
+  const variantMap = new Map<
+    string,
+    { sku: string; productName: string; piecesPerCarton: number; totalPieces: number }
+  >();
+  for (const r of rows) {
+    if (r.piecesPerCarton == null) continue;
+    const existing = variantMap.get(r.variantId);
+    if (existing) {
+      existing.totalPieces += r.onHand;
+    } else {
+      variantMap.set(r.variantId, {
+        sku: r.sku,
+        productName: r.productName,
+        piecesPerCarton: r.piecesPerCarton,
+        totalPieces: r.onHand,
+      });
+    }
+  }
+  const pieceTrackedByVariant = Array.from(variantMap.values()).sort((a, b) =>
+    a.sku.localeCompare(b.sku)
+  );
+
   const legacyUnits = rows
     .filter((r) => r.piecesPerCarton == null)
     .reduce((s, r) => s + r.onHand, 0);
@@ -802,7 +828,7 @@ export async function getInventoryValuation(
   return {
     rows: rows.sort((a, b) => b.value - a.value),
     totalValue,
-    pieceTrackedPieces,
+    pieceTrackedByVariant,
     legacyUnits,
   };
 }

@@ -62,14 +62,6 @@ export default async function InventoryValuationPage({
           <div className={styles.kpiLabel}>Distinct variants</div>
           <div className={styles.kpiValue}>{valuation.rows.length}</div>
         </div>
-        {valuation.pieceTrackedPieces > 0 && (
-          <div className={styles.kpi}>
-            <div className={styles.kpiLabel}>Pieces on hand (piece-tracked)</div>
-            <div className={styles.kpiValue}>
-              {valuation.pieceTrackedPieces.toLocaleString()}
-            </div>
-          </div>
-        )}
         {valuation.legacyUnits > 0 && (
           <div className={styles.kpi}>
             <div className={styles.kpiLabel}>Units on hand (legacy)</div>
@@ -79,6 +71,40 @@ export default async function InventoryValuationPage({
           </div>
         )}
       </div>
+
+      {valuation.pieceTrackedByVariant.length > 0 && (
+        <div
+          className={styles.card}
+          style={{ padding: "12px 16px", marginTop: 8, marginBottom: 12 }}
+        >
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 600,
+              color: "var(--color-text-muted)",
+              marginBottom: 8,
+              textTransform: "uppercase",
+              letterSpacing: "0.04em",
+            }}
+          >
+            Piece-tracked on hand (by variant)
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 24px" }}>
+            {valuation.pieceTrackedByVariant.map((v) => (
+              <div key={v.sku} style={{ fontSize: 13 }}>
+                <span className={styles.muted}>{v.sku}</span>
+                {" · "}
+                <strong>
+                  {formatStock(v.totalPieces, v.piecesPerCarton, "carton")}
+                </strong>
+                <span className={styles.muted} style={{ fontSize: 11, marginLeft: 4 }}>
+                  ({v.piecesPerCarton}/ctn)
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {valuation.rows.length === 0 ? (
         <div className={styles.emptyState}>No stock records in this scope.</div>
