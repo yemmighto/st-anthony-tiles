@@ -4,7 +4,15 @@ import Link from "next/link";
 import styles from "./dashboard.module.css";
 import { formatNaira } from "@/lib/utils";
 import RemarkCard from "./remark-card";
-import type { RemarkSales } from "@/lib/reports";
+import WholesaleSection from "./wholesale-section";
+import RangeSelector from "./range-selector";
+import RangeSummary from "./range-summary";
+import type {
+  RemarkSales,
+  RangeKPIs,
+  WholesaleKPIs,
+  WholesaleCustomerRow,
+} from "@/lib/reports";
 
 type KPIs = {
   todaySales: number;
@@ -33,6 +41,10 @@ type BranchSales = { locationId: string; locationName: string; total: number; co
 export default function DashboardClient({
   user,
   kpis,
+  rangeKPIs,
+  rangeInfo,
+  wholesaleKPIs,
+  wholesaleCustomers,
   salesByDay,
   salesByBranch,
   salesByRemark,
@@ -40,6 +52,10 @@ export default function DashboardClient({
 }: {
   user: { name: string };
   kpis: KPIs;
+  rangeKPIs: RangeKPIs;
+  rangeInfo: { fromStr: string; toStr: string; label: string };
+  wholesaleKPIs: WholesaleKPIs;
+  wholesaleCustomers: WholesaleCustomerRow[];
   salesByDay: DailySales[];
   salesByBranch: BranchSales[];
   salesByRemark: RemarkSales[];
@@ -56,33 +72,17 @@ export default function DashboardClient({
         </div>
       </div>
 
-      {/* Row 1 — today + this month */}
+      {/* Row 1 — date range selector + range summary */}
       <div className={styles.section}>
-        <div className={`${styles.grid} ${styles.grid4}`}>
-          <Link href="/sales" className={`${styles.kpi} ${styles.kpiPrimary}`}>
-            <div className={styles.kpiLabel}>Sales today</div>
-            <div className={styles.kpiValue}>{formatNaira(kpis.todaySales)}</div>
-            <div className={styles.kpiHint}>{kpis.todaySalesCount} transaction{kpis.todaySalesCount === 1 ? "" : "s"}</div>
-          </Link>
-          <Link href="/sales" className={`${styles.kpi} ${styles.kpiPrimary}`}>
-            <div className={styles.kpiLabel}>Sales this month</div>
-            <div className={styles.kpiValue}>{formatNaira(kpis.monthSales)}</div>
-            <div className={styles.kpiHint}>{kpis.monthSalesCount} transaction{kpis.monthSalesCount === 1 ? "" : "s"}</div>
-          </Link>
-          <Link href="/reports/profit-loss" className={`${styles.kpi} ${styles.kpiSuccess}`}>
-            <div className={styles.kpiLabel}>Gross profit (MTD)</div>
-            <div className={styles.kpiValue}>{formatNaira(kpis.monthGrossProfit)}</div>
-            <div className={styles.kpiHint}>Net sales − COGS</div>
-          </Link>
-          <Link
-            href="/reports/profit-loss"
-            className={`${styles.kpi} ${kpis.monthOperatingProfit >= 0 ? styles.kpiSuccess : styles.kpiDanger}`}
-          >
-            <div className={styles.kpiLabel}>Operating profit (MTD)</div>
-            <div className={styles.kpiValue}>{formatNaira(kpis.monthOperatingProfit)}</div>
-            <div className={styles.kpiHint}>After {formatNaira(kpis.monthOpex)} expenses</div>
-          </Link>
-        </div>
+        <RangeSelector
+          fromStr={rangeInfo.fromStr}
+          toStr={rangeInfo.toStr}
+          label={rangeInfo.label}
+        />
+      </div>
+
+      <div className={styles.section}>
+        <RangeSummary kpis={rangeKPIs} label={rangeInfo.label} />
       </div>
 
       {/* Row 2 — chart + branches */}
@@ -150,6 +150,13 @@ export default function DashboardClient({
           initialUniqueSaleCount={uniqueSaleCount}
         />
       </div>
+
+      {/* Row 3.5 — wholesale (Distributor) */}
+      <WholesaleSection
+        kpis={wholesaleKPIs}
+        customers={wholesaleCustomers}
+        rangeLabel={rangeInfo.label}
+      />
 
       {/* Row 4 — money + alerts */}
       <div className={styles.section}>

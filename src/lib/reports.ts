@@ -60,12 +60,15 @@ export async function getDashboardKPIs(
   const today = todayRange();
   const month = monthRange();
 
+  // Retail KPIs — exclude wholesale-invoiced sales (orderId != null).
+  // Wholesale is a separate dashboard section.
   const [todaySalesAgg, monthSalesAgg] = await Promise.all([
     prisma.sale.aggregate({
       where: {
         businessId,
         locationId: { in: locationIds },
         status: "finalized",
+        orderId: null,
         createdAt: { gte: today.from, lte: today.to },
       },
       _sum: { total: true },
@@ -76,6 +79,7 @@ export async function getDashboardKPIs(
         businessId,
         locationId: { in: locationIds },
         status: "finalized",
+        orderId: null,
         createdAt: { gte: month.from, lte: month.to },
       },
       _sum: {
@@ -94,6 +98,7 @@ export async function getDashboardKPIs(
         businessId,
         locationId: { in: locationIds },
         status: "finalized",
+        orderId: null,
         createdAt: { gte: month.from, lte: month.to },
       },
     },
@@ -1279,4 +1284,197 @@ export async function getSalesByRemark(
     rows,
     uniqueSaleCount: allSaleIds.size,
   };
+}
+
+// ─────────────────────────────────────────────────
+// Wholesale (Distributor) KPIs + customer ranking
+// ─────────────────────────────────────────────────
+
+export type WholesaleKPIs = {
+  sales: number;
+  grossProfit: number;
+  marginPct: number; // 0–100
+  orderCount: number;
+};
+
+export type WholesaleCustomerRow = {
+  customerId: string;
+  customerName: string;
+  orderCount: number;
+  sales: number;
+  grossProfit: number;
+  marginPct: number;
+};
+
+export async function getWholesaleKPIs(
+  prisma: PrismaClient,
+  businessId: string,
+  range: DateRange
+): Promise<WholesaleKPIs> {
+  const agg = await prisma.order.aggregate({
+    where: {
+      businessId,
+      status: { notIn: ["draft", "cancelled"] },
+      orderDate: { gte: range.from, lte: range.to },
+    },
+    _sum: { invoiceTotal: true, grossProfit: true },
+    _count: { _all: true },
+  });
+
+  const sales = Number(agg._sum.invoiceTotal ?? 0);
+  const gp = Number(agg._sum.grossProfit ?? 0);
+  const marginPct = sales > 0 ? (gp / sales) * 100 : 0;
+
+  return {
+    sales,
+    grossProfit: gp,
+    marginPct,
+    orderCount: agg._count._all,
+  };
+}
+
+export async function getWholesaleCustomers(
+  prisma: PrismaClient,
+  businessId: string,
+  range: DateRange,
+  limit = 20
+): Promise<WholesaleCustomerRow[]> {
+  const grouped = await prisma.order.groupBy({
+    by: ["customerId"],
+    where: {
+      businessId,
+      status: { notIn: ["draft", "cancelled"] },
+      orderDate: { gte: range.from, lte: range.to },
+    },
+    _sum: { invoiceTotal: true, grossProfit: true },
+    _count: { _all: true },
+  });
+
+  if (grouped.length === 0) return [];
+
+  const customerIds = grouped.map((g) => g.customerId);
+  const customers = await prisma.customer.findMany({
+    where: { id: { in: customerIds } },
+    select: { id: true, name: true },
+  });
+  const nameMap = new Map(customers.map((c) => [c.id, c.name]));
+
+  return grouped
+    .map((g) => {
+      const sales = Number(g._sum.invoiceTotal ?? 0);
+      const gp = Number(g._sum.grossProfit ?? 0);
+      return {
+        customerId: g.customerId,
+        customerName: nameMap.get(g.customerId) ?? "—",
+        orderCount: g._count._all,
+        sales,
+        grossProfit: gp,
+        marginPct: sales > 0 ? (gp / sales) * 100 : 0,
+      };
+    })
+    .sort((a, b) => b.sales - a.sales)
+    .slice(0, limit);
+}
+
+// ─────────────────────────────────────────────────
+// Arbitrary-range KPIs (for dashboard date filter)
+// ─────────────────────────────────────────────────
+
+export type RangeKPIs = {
+  retailSales: number;
+  retailCOGS: number;
+  retailGrossProfit: number;
+  retailCount: number;
+  wholesaleSales: number;
+  wholesaleGrossProfit: number;
+  wholesaleCount: number;
+  totalSales: number;
+  totalGrossProfit: number;
+  opex: number;
+  operatingProfit: number;
+};
+
+export async function getRangeKPIs(
+  prisma: PrismaClient,
+  businessId: string,
+  locationIds: string[],
+  range: DateRange
+): Promise<RangeKPIs> {
+  const [retailAgg, retailLines, wholesaleAgg, opexAgg] = await Promise.all([
+    prisma.sale.aggregate({
+      where: {
+        businessId,
+        locationId: { in: locationIds },
+        status: "finalized",
+        orderId: null,
+        createdAt: { gte: range.from, lte: range.to },
+      },
+      _sum: { total: true },
+      _count: { _all: true },
+    }),
+    prisma.saleLine.findMany({
+      where: {
+        sale: {
+          businessId,
+          locationId: { in: locationIds },
+          status: "finalized",
+          orderId: null,
+          createdAt: { gte: range.from, lte: range.to },
+        },
+      },
+      select: { quantity: true, unitCostSnapshot: true },
+    }),
+    prisma.order.aggregate({
+      where: {
+        businessId,
+        status: { notIn: ["draft", "cancelled"] },
+        orderDate: { gte: range.from, lte: range.to },
+      },
+      _sum: { invoiceTotal: true, grossProfit: true },
+      _count: { _all: true },
+    }),
+    prisma.expense.aggregate({
+      where: {
+        businessId,
+        status: "approved",
+        expenseDate: { gte: range.from, lte: range.to },
+        OR: [{ locationId: null }, { locationId: { in: locationIds } }],
+      },
+      _sum: { amount: true },
+    }),
+  ]);
+
+  const retailSales = Number(retailAgg._sum.total ?? 0);
+  const retailCOGS = retailLines.reduce((s, l) => {
+    const qty = Number(l.quantity);
+    const cost = l.unitCostSnapshot ? Number(l.unitCostSnapshot) : 0;
+    return s + qty * cost;
+  }, 0);
+  const retailGP = retailSales - retailCOGS;
+  const wholesaleSales = Number(wholesaleAgg._sum.invoiceTotal ?? 0);
+  const wholesaleGP = Number(wholesaleAgg._sum.grossProfit ?? 0);
+
+  const totalGP = retailGP + wholesaleGP;
+  const opex = Number(opexAgg._sum.amount ?? 0);
+  const operatingProfit = totalGP - opex;
+
+  return {
+    retailSales,
+    retailCOGS,
+    retailGrossProfit: retailGP,
+    retailCount: retailAgg._count._all,
+    wholesaleSales,
+    wholesaleGrossProfit: wholesaleGP,
+    wholesaleCount: wholesaleAgg._count._all,
+    totalSales: retailSales + wholesaleSales,
+    totalGrossProfit: totalGP,
+    opex,
+    operatingProfit,
+  };
+}
+
+export function yearToDateRange(): DateRange {
+  const now = new Date();
+  const from = new Date(now.getFullYear(), 0, 1);
+  return { from, to: now };
 }
