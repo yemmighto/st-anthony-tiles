@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
 
 type RemarkSales = {
   remark: string;
@@ -9,6 +10,7 @@ type RemarkSales = {
   saleCount: number;
   totalPieces: number;
   totalLegacyUnits: number;
+  uniformPpc: number | null;
   pct: number;
 };
 
@@ -32,6 +34,15 @@ const thStyle: React.CSSProperties = {
   fontWeight: 600,
   letterSpacing: "0.05em",
 };
+
+function renderPieces(
+  pieces: number,
+  uniformPpc: number | null
+): React.ReactNode {
+  if (pieces <= 0) return "—";
+  if (uniformPpc != null) return formatStock(pieces, uniformPpc, "carton");
+  return `${pieces.toLocaleString()} pcs (mixed)`;
+}
 
 export default function RemarkCard({
   initialData,
@@ -71,6 +82,14 @@ export default function RemarkCard({
   const grandTotal = data.reduce((s, r) => s + r.total, 0);
   const grandPieces = data.reduce((s, r) => s + r.totalPieces, 0);
   const grandLegacyUnits = data.reduce((s, r) => s + r.totalLegacyUnits, 0);
+
+  const ppcRows = data.filter((r) => r.totalPieces > 0);
+  const grandUniformPpc =
+    ppcRows.length > 0 &&
+    ppcRows.every((r) => r.uniformPpc === ppcRows[0].uniformPpc) &&
+    ppcRows[0].uniformPpc != null
+      ? ppcRows[0].uniformPpc
+      : null;
 
   return (
     <div
@@ -200,7 +219,7 @@ export default function RemarkCard({
                   {r.saleCount}
                 </td>
                 <td style={{ textAlign: "right", padding: "10px 0" }}>
-                  {r.totalPieces > 0 ? r.totalPieces.toLocaleString() : "—"}
+                  {renderPieces(r.totalPieces, r.uniformPpc)}
                 </td>
                 <td style={{ textAlign: "right", padding: "10px 0" }}>
                   {r.totalLegacyUnits > 0
@@ -258,7 +277,7 @@ export default function RemarkCard({
                   fontWeight: 700,
                 }}
               >
-                {grandPieces > 0 ? grandPieces.toLocaleString() : "—"}
+                {renderPieces(grandPieces, grandUniformPpc)}
               </td>
               <td
                 style={{
@@ -293,10 +312,11 @@ export default function RemarkCard({
           lineHeight: 1.5,
         }}
       >
-        * A sale with mixed remarks appears under each remark it contains, so the
-        Total sales count is lower than the sum of per-remark rows. &quot;Pieces&quot;
-        counts piece-tracked variants; &quot;Units&quot; counts legacy carton-only
-        variants.
+        * A sale with mixed remarks appears under each remark it contains, so
+        the Total sales count is lower than the sum of per-remark rows.
+        &quot;Pieces&quot; shows cartons + pieces when the remark aggregates a
+        single pieces-per-carton value; otherwise raw pieces with &quot;(mixed)&quot;.
+        &quot;Units&quot; shows legacy carton-only variants separately.
       </div>
     </div>
   );

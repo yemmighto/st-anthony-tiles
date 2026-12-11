@@ -1186,6 +1186,10 @@ export type RemarkSales = {
   saleCount: number;
   totalPieces: number;
   totalLegacyUnits: number;
+  // If every piece-tracked line under this remark came from a variant with
+  // the same piecesPerCarton, uniformPpc holds that value so we can display
+  // the pieces in cartons+pieces. If mixed ppc across variants, null.
+  uniformPpc: number | null;
   pct: number;
 };
 
@@ -1225,6 +1229,7 @@ export async function getSalesByRemark(
       saleIds: Set<string>;
       totalPieces: number;
       totalLegacyUnits: number;
+      ppcSet: Set<number>;
     }
   >();
   const allSaleIds = new Set<string>();
@@ -1236,11 +1241,13 @@ export async function getSalesByRemark(
       saleIds: new Set<string>(),
       totalPieces: 0,
       totalLegacyUnits: 0,
+      ppcSet: new Set<number>(),
     };
     entry.total += Number(l.lineTotal);
     entry.saleIds.add(l.saleId);
     if (l.piecesPerCartonSnap != null) {
       entry.totalPieces += Number(l.quantity);
+      entry.ppcSet.add(l.piecesPerCartonSnap);
     } else {
       entry.totalLegacyUnits += Number(l.quantity);
     }
@@ -1253,14 +1260,19 @@ export async function getSalesByRemark(
   );
 
   const rows = Array.from(agg.entries())
-    .map(([remark, a]) => ({
-      remark,
-      total: Math.round(a.total * 100) / 100,
-      saleCount: a.saleIds.size,
-      totalPieces: Math.round(a.totalPieces * 1000) / 1000,
-      totalLegacyUnits: Math.round(a.totalLegacyUnits * 1000) / 1000,
-      pct: grandTotal > 0 ? (a.total / grandTotal) * 100 : 0,
-    }))
+    .map(([remark, a]) => {
+      const ppcs = Array.from(a.ppcSet);
+      const uniformPpc = ppcs.length === 1 ? ppcs[0] : null;
+      return {
+        remark,
+        total: Math.round(a.total * 100) / 100,
+        saleCount: a.saleIds.size,
+        totalPieces: Math.round(a.totalPieces * 1000) / 1000,
+        totalLegacyUnits: Math.round(a.totalLegacyUnits * 1000) / 1000,
+        uniformPpc,
+        pct: grandTotal > 0 ? (a.total / grandTotal) * 100 : 0,
+      };
+    })
     .sort((a, b) => b.total - a.total);
 
   return {
