@@ -119,7 +119,17 @@ export default async function TaxInvoicePage({ params }: { params: Promise<{ id:
                   </div>
                 </td>
                 <td className={styles.num}>
-                  {Number(l.quantity)} {l.productVariant.baseUnit}
+                  {l.piecesPerCartonSnap != null ? (
+                    <>
+                      {l.soldCartons ? `${l.soldCartons} ctn` : ""}
+                      {l.soldCartons && l.soldPieces ? " + " : ""}
+                      {l.soldPieces ? `${l.soldPieces} pcs` : ""}
+                    </>
+                  ) : (
+                    <>
+                      {l.piecesPerCartonSnap != null ? (<>{l.soldCartons ? `${l.soldCartons} ctn` : ""}{l.soldCartons && l.soldPieces ? " + " : ""}{l.soldPieces ? `${l.soldPieces} pcs` : ""}</>) : (<>{l.piecesPerCartonSnap != null ? (<>{l.soldCartons ? `${l.soldCartons} ctn` : ""}{l.soldCartons && l.soldPieces ? " + " : ""}{l.soldPieces ? `${l.soldPieces} pcs` : ""}</>) : (<>{l.piecesPerCartonSnap != null ? (<>{l.soldCartons ? `${l.soldCartons} ctn` : ""}{l.soldCartons && l.soldPieces ? " + " : ""}{l.soldPieces ? `${l.soldPieces} pcs` : ""}</>) : (<>{Number(l.quantity)} {l.productVariant.baseUnit}</>)}</>)}</>)}
+                    </>
+                  )}
                 </td>
                 <td className={styles.num}>{formatNaira(Number(l.unitPrice))}</td>
                 <td className={styles.num}>{formatNaira(Number(l.lineTotal))}</td>

@@ -1184,7 +1184,8 @@ export type RemarkSales = {
   remark: string; // "China" | "PNT" | "Unmarked"
   total: number;
   saleCount: number;
-  itemCount: number;
+  totalPieces: number;
+  totalLegacyUnits: number;
   pct: number;
 };
 
@@ -1213,12 +1214,18 @@ export async function getSalesByRemark(
       quantity: true,
       lineTotal: true,
       saleId: true,
+      piecesPerCartonSnap: true,
     },
   });
 
   const agg = new Map<
     string,
-    { total: number; saleIds: Set<string>; itemCount: number }
+    {
+      total: number;
+      saleIds: Set<string>;
+      totalPieces: number;
+      totalLegacyUnits: number;
+    }
   >();
   const allSaleIds = new Set<string>();
   for (const l of lines) {
@@ -1227,11 +1234,16 @@ export async function getSalesByRemark(
     const entry = agg.get(key) ?? {
       total: 0,
       saleIds: new Set<string>(),
-      itemCount: 0,
+      totalPieces: 0,
+      totalLegacyUnits: 0,
     };
     entry.total += Number(l.lineTotal);
     entry.saleIds.add(l.saleId);
-    entry.itemCount += Number(l.quantity);
+    if (l.piecesPerCartonSnap != null) {
+      entry.totalPieces += Number(l.quantity);
+    } else {
+      entry.totalLegacyUnits += Number(l.quantity);
+    }
     agg.set(key, entry);
   }
 
@@ -1245,7 +1257,8 @@ export async function getSalesByRemark(
       remark,
       total: Math.round(a.total * 100) / 100,
       saleCount: a.saleIds.size,
-      itemCount: Math.round(a.itemCount * 1000) / 1000,
+      totalPieces: Math.round(a.totalPieces * 1000) / 1000,
+      totalLegacyUnits: Math.round(a.totalLegacyUnits * 1000) / 1000,
       pct: grandTotal > 0 ? (a.total / grandTotal) * 100 : 0,
     }))
     .sort((a, b) => b.total - a.total);

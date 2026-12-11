@@ -1,5 +1,6 @@
 import { Prisma, PrismaClient } from "@prisma/client";
 import { createNotification, notifyPermission } from "@/lib/notifications";
+import { formatStock } from "@/lib/stock-format";
 
 type Tx = PrismaClient | Prisma.TransactionClient;
 
@@ -28,6 +29,7 @@ export async function notifyLowStockAfterMovement(
           sku: true,
           baseUnit: true,
           reorderLevel: true,
+          piecesPerCarton: true,
           product: { select: { name: true } },
         },
       },
@@ -37,17 +39,29 @@ export async function notifyLowStockAfterMovement(
 
   for (const b of balances) {
     const onHand = Number(b.onHandQty);
-    const reorder = b.productVariant.reorderLevel ?? 0;
-    if (reorder <= 0) continue;         // no threshold configured
-    if (onHand > reorder) continue;     // still above
+    const reorderCartons = b.productVariant.reorderLevel ?? 0;
+    const ppc = b.productVariant.piecesPerCarton;
+    if (reorderCartons <= 0) continue;
+
+    // reorderLevel is stored in CARTONS; onHand is in PIECES for piece-tracked
+    // variants. Convert reorder to stock units before comparing.
+    const reorderInStockUnits =
+      ppc != null && ppc > 0 ? reorderCartons * ppc : reorderCartons;
+    if (onHand > reorderInStockUnits) continue;
+
+    const displayQty = formatStock(onHand, ppc, b.productVariant.baseUnit);
+    const displayReorder =
+      ppc != null
+        ? `${reorderCartons} carton${reorderCartons === 1 ? "" : "s"}`
+        : `${reorderCartons} ${b.productVariant.baseUnit}${reorderCartons === 1 ? "" : "s"}`;
+
     if (onHand <= 0) {
-      // out of stock — always notify
       await notifyPermission(prisma as PrismaClient, {
         businessId,
         permissionKey: "inventory.view",
         type: "out_of_stock",
         title: `Out of stock: ${b.productVariant.product.name}`,
-        message: `${b.productVariant.sku} is now at ${onHand} ${b.productVariant.baseUnit} at ${b.location.name}.`,
+        message: `${b.productVariant.sku} is now at 0 at ${b.location.name}.`,
         link: `/inventory?locationId=${locationId}&q=${encodeURIComponent(b.productVariant.sku)}`,
       });
     } else {
@@ -56,7 +70,7 @@ export async function notifyLowStockAfterMovement(
         permissionKey: "inventory.view",
         type: "low_stock",
         title: `Low stock: ${b.productVariant.product.name}`,
-        message: `${b.productVariant.sku} is at ${onHand} ${b.productVariant.baseUnit} (reorder ${reorder}) at ${b.location.name}.`,
+        message: `${b.productVariant.sku} is at ${displayQty} (reorder at ${displayReorder}) at ${b.location.name}.`,
         link: `/inventory?locationId=${locationId}&q=${encodeURIComponent(b.productVariant.sku)}`,
       });
     }

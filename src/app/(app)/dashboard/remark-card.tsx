@@ -7,7 +7,8 @@ type RemarkSales = {
   remark: string;
   total: number;
   saleCount: number;
-  itemCount: number;
+  totalPieces: number;
+  totalLegacyUnits: number;
   pct: number;
 };
 
@@ -20,6 +21,17 @@ function defaultRange() {
     to: to.toISOString().slice(0, 10),
   };
 }
+
+const thStyle: React.CSSProperties = {
+  textAlign: "right",
+  padding: "8px 0",
+  borderBottom: "1px solid var(--color-border)",
+  fontSize: 11,
+  textTransform: "uppercase",
+  color: "var(--color-text-muted)",
+  fontWeight: 600,
+  letterSpacing: "0.05em",
+};
 
 export default function RemarkCard({
   initialData,
@@ -57,6 +69,8 @@ export default function RemarkCard({
   }, [fromDate, toDate]);
 
   const grandTotal = data.reduce((s, r) => s + r.total, 0);
+  const grandPieces = data.reduce((s, r) => s + r.totalPieces, 0);
+  const grandLegacyUnits = data.reduce((s, r) => s + r.totalLegacyUnits, 0);
 
   return (
     <div
@@ -159,76 +173,12 @@ export default function RemarkCard({
         >
           <thead>
             <tr>
-              <th
-                style={{
-                  textAlign: "left",
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--color-border)",
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  color: "var(--color-text-muted)",
-                  fontWeight: 600,
-                  letterSpacing: "0.05em",
-                }}
-              >
-                Remark
-              </th>
-              <th
-                style={{
-                  textAlign: "right",
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--color-border)",
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  color: "var(--color-text-muted)",
-                  fontWeight: 600,
-                  letterSpacing: "0.05em",
-                }}
-              >
-                Amount
-              </th>
-              <th
-                style={{
-                  textAlign: "right",
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--color-border)",
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  color: "var(--color-text-muted)",
-                  fontWeight: 600,
-                  letterSpacing: "0.05em",
-                }}
-              >
-                Sales
-              </th>
-              <th
-                style={{
-                  textAlign: "right",
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--color-border)",
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  color: "var(--color-text-muted)",
-                  fontWeight: 600,
-                  letterSpacing: "0.05em",
-                }}
-              >
-                Items
-              </th>
-              <th
-                style={{
-                  textAlign: "right",
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--color-border)",
-                  fontSize: 11,
-                  textTransform: "uppercase",
-                  color: "var(--color-text-muted)",
-                  fontWeight: 600,
-                  letterSpacing: "0.05em",
-                }}
-              >
-                %
-              </th>
+              <th style={{ ...thStyle, textAlign: "left" }}>Remark</th>
+              <th style={thStyle}>Amount</th>
+              <th style={thStyle}>Sales</th>
+              <th style={thStyle}>Pieces</th>
+              <th style={thStyle}>Units</th>
+              <th style={thStyle}>%</th>
             </tr>
           </thead>
           <tbody>
@@ -250,7 +200,12 @@ export default function RemarkCard({
                   {r.saleCount}
                 </td>
                 <td style={{ textAlign: "right", padding: "10px 0" }}>
-                  {r.itemCount}
+                  {r.totalPieces > 0 ? r.totalPieces.toLocaleString() : "—"}
+                </td>
+                <td style={{ textAlign: "right", padding: "10px 0" }}>
+                  {r.totalLegacyUnits > 0
+                    ? r.totalLegacyUnits.toLocaleString()
+                    : "—"}
                 </td>
                 <td
                   style={{
@@ -277,7 +232,7 @@ export default function RemarkCard({
               </td>
               <td
                 style={{
-                  textAlign: "right",
+                  ...thStyle,
                   padding: "12px 0",
                   borderTop: "2px solid var(--color-text)",
                   fontWeight: 700,
@@ -287,7 +242,7 @@ export default function RemarkCard({
               </td>
               <td
                 style={{
-                  textAlign: "right",
+                  ...thStyle,
                   padding: "12px 0",
                   borderTop: "2px solid var(--color-text)",
                   fontWeight: 700,
@@ -297,15 +252,27 @@ export default function RemarkCard({
               </td>
               <td
                 style={{
-                  textAlign: "right",
+                  ...thStyle,
                   padding: "12px 0",
                   borderTop: "2px solid var(--color-text)",
                   fontWeight: 700,
                 }}
-              ></td>
+              >
+                {grandPieces > 0 ? grandPieces.toLocaleString() : "—"}
+              </td>
               <td
                 style={{
-                  textAlign: "right",
+                  ...thStyle,
+                  padding: "12px 0",
+                  borderTop: "2px solid var(--color-text)",
+                  fontWeight: 700,
+                }}
+              >
+                {grandLegacyUnits > 0 ? grandLegacyUnits.toLocaleString() : "—"}
+              </td>
+              <td
+                style={{
+                  ...thStyle,
                   padding: "12px 0",
                   borderTop: "2px solid var(--color-text)",
                   fontWeight: 700,
@@ -327,7 +294,9 @@ export default function RemarkCard({
         }}
       >
         * A sale with mixed remarks appears under each remark it contains, so the
-        Total sales count is lower than the sum of per-remark rows.
+        Total sales count is lower than the sum of per-remark rows. &quot;Pieces&quot;
+        counts piece-tracked variants; &quot;Units&quot; counts legacy carton-only
+        variants.
       </div>
     </div>
   );

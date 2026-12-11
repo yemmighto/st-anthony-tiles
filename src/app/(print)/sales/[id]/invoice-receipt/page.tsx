@@ -54,7 +54,14 @@ export default async function InvoiceReceiptPage({
     minute: "2-digit",
   });
 
-  const totalItems = sale.lines.reduce((s, l) => s + Number(l.quantity), 0);
+  // SaleLine.quantity is in PIECES for piece-tracked variants, base units
+  // (cartons) for legacy. Don't sum them together — split by unit family.
+  const totalPieces = sale.lines
+    .filter((l) => l.piecesPerCartonSnap != null)
+    .reduce((s, l) => s + Number(l.quantity), 0);
+  const totalLegacyUnits = sale.lines
+    .filter((l) => l.piecesPerCartonSnap == null)
+    .reduce((s, l) => s + Number(l.quantity), 0);
 
   return (
     <div className={styles.page}>
@@ -159,7 +166,22 @@ export default async function InvoiceReceiptPage({
         </table>
 
         <div className={styles.totalItems}>
-          Total items: <strong>{totalItems}</strong>
+          {totalPieces > 0 && (
+            <>
+              Total pieces: <strong>{totalPieces}</strong>
+              {totalLegacyUnits > 0 ? " · " : ""}
+            </>
+          )}
+          {totalLegacyUnits > 0 && (
+            <>
+              Total units: <strong>{totalLegacyUnits}</strong>
+            </>
+          )}
+          {totalPieces === 0 && totalLegacyUnits === 0 && (
+            <>
+              Total items: <strong>0</strong>
+            </>
+          )}
         </div>
 
         <div className={styles.divider} />
