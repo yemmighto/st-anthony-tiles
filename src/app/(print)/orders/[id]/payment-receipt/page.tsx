@@ -5,7 +5,7 @@ import { getAuthContext } from "@/lib/rbac";
 import { redirect } from "next/navigation";
 import { formatNaira } from "@/lib/utils";
 import PrintButton from "../_shared/print-button";
-import styles from "../../_shared/order-print.module.css";
+import styles from "../_shared/order-print.module.css";
 
 export default async function PaymentReceiptPage({
   params,
@@ -22,6 +22,20 @@ export default async function PaymentReceiptPage({
     include: {
       business: true,
       customer: true,
+      lines: {
+        include: {
+          productVariant: {
+            select: {
+              sku: true,
+              colour: true,
+              size: true,
+              baseUnit: true,
+              product: { select: { name: true } },
+            },
+          },
+        },
+        orderBy: { id: "asc" },
+      },
       customerPayments: {
         include: {
           receivedByUser: { select: { name: true } },
@@ -94,8 +108,7 @@ export default async function PaymentReceiptPage({
                 <strong>Order:</strong> {order.orderNumber}
               </div>
               <div>
-                <strong>Status:</strong>{" "}
-                {order.status.replace(/_/g, " ")}
+                <strong>Status:</strong> {order.status.replace(/_/g, " ")}
               </div>
               {order.expectedDeliveryDate && (
                 <div>
@@ -110,10 +123,55 @@ export default async function PaymentReceiptPage({
           </div>
         </div>
 
+        {/* Products ordered */}
         <table className={styles.table} style={{ marginBottom: 16 }}>
           <thead>
             <tr>
-              <th>Description</th>
+              <th>Item</th>
+              <th className={styles.num}>Qty</th>
+              <th className={styles.num}>Unit price</th>
+              <th className={styles.num}>Line total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.lines.map((l) => (
+              <tr key={l.id}>
+                <td>
+                  <div className={styles.itemName}>
+                    {l.productVariant.product.name}
+                  </div>
+                  <div className={styles.itemSku}>
+                    {l.productVariant.sku}
+                    {l.productVariant.colour
+                      ? ` · ${l.productVariant.colour}`
+                      : ""}
+                    {l.productVariant.size
+                      ? ` · ${l.productVariant.size}`
+                      : ""}
+                  </div>
+                </td>
+                <td className={styles.num}>
+                  {Number(l.quantity)}{" "}
+                  <span style={{ color: "#667085" }}>
+                    {l.productVariant.baseUnit}
+                  </span>
+                </td>
+                <td className={styles.num}>
+                  {formatNaira(Number(l.sellingUnitPrice))}
+                </td>
+                <td className={styles.num}>
+                  {formatNaira(Number(l.lineTotal))}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Payment summary */}
+        <table className={styles.table} style={{ marginBottom: 16 }}>
+          <thead>
+            <tr>
+              <th>Payment summary</th>
               <th className={styles.num}>Amount</th>
             </tr>
           </thead>

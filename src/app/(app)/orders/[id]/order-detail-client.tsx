@@ -346,14 +346,25 @@ export default function OrderDetailClient({
             </a>
           )}
           {["confirmed", "ordered", "delivered", "invoiced", "closed"].includes(order.status) && (
-            <a
-              href={`/orders/${order.id}/proforma`}
-              target="_blank"
-              rel="noreferrer"
-              className={styles.secondaryBtn}
-            >
-              Print Proforma
-            </a>
+            invoiceSaleId ? (
+              <a
+                href={`/orders/${order.id}/payment-receipt`}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.secondaryBtn}
+              >
+                Print Payment Receipt
+              </a>
+            ) : (
+              <a
+                href={`/orders/${order.id}/proforma`}
+                target="_blank"
+                rel="noreferrer"
+                className={styles.secondaryBtn}
+              >
+                Print Proforma
+              </a>
+            )
           )}
           {deliveries.length > 0 && (
             <a
