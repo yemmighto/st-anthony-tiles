@@ -60,6 +60,11 @@ export default function TripForm({
 }) {
   const router = useRouter();
 
+  // Stable idempotency key for this form mount. Survives re-renders,
+  // resets on fresh page load. Prevents double-click / network-retry
+  // duplicates. Edit mode doesn't use it.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
+
   const [tripDate, setTripDate] = useState(
     initial?.tripDate
       ? new Date(initial.tripDate).toISOString().slice(0, 10)
@@ -141,6 +146,36 @@ export default function TripForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    // Pre-submit check: warn if the linked order already has trips.
+    // User can confirm to create another one (e.g. multi-truck delivery).
+    if (mode === "create" && relatedOrderId) {
+      try {
+        const check = await fetch(
+          `/api/orders/${relatedOrderId}/existing-trips`
+        );
+        if (check.ok) {
+          const json = await check.json();
+          const existing = json.data;
+          if (existing?.hasTrip) {
+            const tripList = (existing.trips ?? [])
+              .map((t: { tripNumber: string }) => t.tripNumber)
+              .join(", ");
+            const proceed = window.confirm(
+              `Order ${selectedOrder?.orderNumber ?? ""} already has ${
+                existing.tripCount ?? existing.trips?.length ?? 0
+              } trip(s): ${tripList}.\n\nCreate another delivery trip for this order anyway?`
+            );
+            if (!proceed) {
+              return;
+            }
+          }
+        }
+      } catch {
+        // network error — proceed; server idempotency is the safety net
+      }
+    }
+
     setSaving(true);
 
     const body = {
@@ -161,6 +196,7 @@ export default function TripForm({
       dieselPricePerLitre: pricePerLitre,
       otherExpenses: other,
       notes: notes.trim() || null,
+      ...(mode === "create" ? { idempotencyKey } : {}),
     };
 
     const url = mode === "edit" ? `/api/trips/${initial!.id}` : "/api/trips";

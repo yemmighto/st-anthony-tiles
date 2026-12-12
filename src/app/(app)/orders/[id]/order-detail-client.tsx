@@ -730,11 +730,21 @@ export default function OrderDetailClient({
           <h2 className={styles.cardTitle}>
             Payments received ({customerPayments.length})
           </h2>
-          {canReceivePayment && (
-            <button className={styles.secondaryBtn} onClick={() => setCustPayOpen(true)}>
-              + Record payment received
-            </button>
-          )}
+          <div style={{ display: "flex", gap: 8 }}>
+            <Link
+              href={`/orders/${order.id}/payment-receipt`}
+              target="_blank"
+              rel="noreferrer"
+              className={styles.secondaryBtn}
+            >
+              Print receipt
+            </Link>
+            {canReceivePayment && (
+              <button className={styles.secondaryBtn} onClick={() => setCustPayOpen(true)}>
+                + Record payment received
+              </button>
+            )}
+          </div>
         </div>
         {customerPayments.length === 0 ? (
           <div className={styles.muted}>

@@ -7,6 +7,7 @@ import { createTrip, TripError } from "@/lib/trips";
 import { ok, created, fail, handleError } from "@/lib/api";
 
 const createSchema = z.object({
+  idempotencyKey: z.string().uuid(),
   tripDate: z.string(),
   status: z.enum(["planned", "in_progress", "completed", "paid"]).default("completed"),
   truckId: z.string().uuid(),
@@ -106,43 +107,97 @@ export async function POST(req: NextRequest) {
     const input = createSchema.parse(await req.json());
 
     try {
-      const result = await prisma.$transaction(async (tx) =>
-        createTrip(tx, {
-          businessId: ctx.session.businessId,
-          userId: ctx.session.userId,
-          tripDate: new Date(input.tripDate),
-          status: input.status,
-          truckId: input.truckId,
-          driverId: input.driverId,
-          customerId: input.customerId ?? null,
-          customerName: input.customerName,
-          customerPhone: input.customerPhone ?? null,
-          origin: input.origin,
-          destination: input.destination,
-          distanceKm: input.distanceKm ?? null,
-          loadDescription: input.loadDescription ?? null,
-          loadWeightTons: input.loadWeightTons ?? null,
-          relatedOrderId: input.relatedOrderId ?? null,
-          customerCharge: input.customerCharge,
-          paidAmount: input.paidAmount,
-          driverSalary: input.driverSalary,
-          dispatchFee: input.dispatchFee,
-          managerFee: input.managerFee,
-          fuelLitres: input.fuelLitres,
-          dieselPricePerLitre: input.dieselPricePerLitre,
-          otherExpenses: input.otherExpenses,
-          notes: input.notes ?? null,
-        })
+      const result = await prisma.$transaction(
+        async (tx) => {
+          // Idempotency: try to reserve the key inside the transaction.
+          // If another request already used this key, return that trip.
+          const inserted = await tx.$executeRaw`
+            INSERT INTO "idempotency_keys" ("key", "scope", "userId", "createdAt")
+            VALUES (${input.idempotencyKey}, 'trip_create', ${ctx.session.userId}, NOW())
+            ON CONFLICT ("key") DO NOTHING
+          `;
+
+          if (inserted === 0) {
+            const existing = await tx.idempotencyKey.findUnique({
+              where: { key: input.idempotencyKey },
+            });
+            if (existing?.resultRef) {
+              const trip = await tx.trip.findFirst({
+                where: { id: existing.resultRef },
+                select: {
+                  id: true,
+                  tripNumber: true,
+                  customerCharge: true,
+                  totalTripCost: true,
+                  grossProfit: true,
+                  balanceDue: true,
+                },
+              });
+              if (trip) {
+                return {
+                  id: trip.id,
+                  tripNumber: trip.tripNumber,
+                  customerCharge: Number(trip.customerCharge),
+                  totalTripCost: Number(trip.totalTripCost),
+                  grossProfit: Number(trip.grossProfit),
+                  balanceDue: Number(trip.balanceDue),
+                  idempotentReplay: true,
+                };
+              }
+            }
+            throw new TripError("Duplicate request in progress", 409);
+          }
+
+          const created_ = await createTrip(tx, {
+            businessId: ctx.session.businessId,
+            userId: ctx.session.userId,
+            tripDate: new Date(input.tripDate),
+            status: input.status,
+            truckId: input.truckId,
+            driverId: input.driverId,
+            customerId: input.customerId ?? null,
+            customerName: input.customerName,
+            customerPhone: input.customerPhone ?? null,
+            origin: input.origin,
+            destination: input.destination,
+            distanceKm: input.distanceKm ?? null,
+            loadDescription: input.loadDescription ?? null,
+            loadWeightTons: input.loadWeightTons ?? null,
+            relatedOrderId: input.relatedOrderId ?? null,
+            customerCharge: input.customerCharge,
+            paidAmount: input.paidAmount,
+            driverSalary: input.driverSalary,
+            dispatchFee: input.dispatchFee,
+            managerFee: input.managerFee,
+            fuelLitres: input.fuelLitres,
+            dieselPricePerLitre: input.dieselPricePerLitre,
+            otherExpenses: input.otherExpenses,
+            notes: input.notes ?? null,
+          });
+
+          await tx.idempotencyKey.update({
+            where: { key: input.idempotencyKey },
+            data: { resultRef: created_.id },
+          });
+
+          return { ...created_, idempotentReplay: false };
+        },
+        { isolationLevel: "Serializable" }
       );
 
-      await writeAudit({
-        businessId: ctx.session.businessId,
-        userId: ctx.session.userId,
-        action: "trip.create",
-        entityType: "Trip",
-        entityId: result.id,
-        afterData: { tripNumber: result.tripNumber, customerCharge: input.customerCharge },
-      });
+      if (!result.idempotentReplay) {
+        await writeAudit({
+          businessId: ctx.session.businessId,
+          userId: ctx.session.userId,
+          action: "trip.create",
+          entityType: "Trip",
+          entityId: result.id,
+          afterData: {
+            tripNumber: result.tripNumber,
+            customerCharge: input.customerCharge,
+          },
+        });
+      }
 
       return created(result);
     } catch (e) {
