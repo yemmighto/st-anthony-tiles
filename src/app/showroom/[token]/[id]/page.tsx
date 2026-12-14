@@ -4,17 +4,32 @@ import PublicDetailClient from "./detail-client";
 
 export default async function PublicProductPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string; id: string }>;
+  searchParams: Promise<{ branch?: string }>;
 }) {
   const { token, id } = await params;
+  const { branch } = await searchParams;
 
   const business = await prisma.business.findUnique({
     where: { showroomToken: token },
     select: { id: true, name: true },
   });
-
   if (!business) notFound();
+
+  // Validate branch
+  let branchId: string | null = null;
+  let branchName: string | null = null;
+  if (branch) {
+    const loc = await prisma.location.findFirst({
+      where: { id: branch, businessId: business.id, status: "active" },
+      select: { id: true, name: true, code: true },
+    });
+    if (!loc) notFound();
+    branchId = loc.id;
+    branchName = `${loc.name} (${loc.code})`;
+  }
 
   const product = await prisma.product.findFirst({
     where: { id, businessId: business.id, status: "active" },
@@ -22,7 +37,19 @@ export default async function PublicProductPage({
       category: { select: { name: true } },
       brand: { select: { name: true } },
       variants: {
-        where: { status: "active" },
+        where: {
+          status: "active",
+          ...(branchId
+            ? {
+                inventoryBalances: {
+                  some: {
+                    locationId: branchId,
+                    onHandQty: { gt: 0 },
+                  },
+                },
+              }
+            : {}),
+        },
         select: {
           id: true,
           sku: true,
@@ -39,11 +66,17 @@ export default async function PublicProductPage({
   });
 
   if (!product) notFound();
+  // If a branch is selected and none of the product's variants are in stock
+  // there, treat as not-found — the product isn't really available in that
+  // view.
+  if (branchId && product.variants.length === 0) notFound();
 
   return (
     <PublicDetailClient
       businessName={business.name}
       token={token}
+      branchId={branchId}
+      branchName={branchName}
       product={{
         id: product.id,
         name: product.name,

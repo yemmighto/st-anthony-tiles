@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import styles from "../public.module.css";
 import { formatNaira } from "@/lib/utils";
@@ -29,16 +30,28 @@ export default function PublicGridClient({
   products,
   categories,
   brands,
+  locations,
+  initialBranchId,
 }: {
   businessName: string;
   token: string;
   products: Product[];
   categories: { id: string; name: string }[];
   brands: { id: string; name: string }[];
+  locations: { id: string; name: string; code: string }[];
+  initialBranchId: string | null;
 }) {
+  const router = useRouter();
   const [q, setQ] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
   const [brandFilter, setBrandFilter] = useState("");
+
+  function setBranch(branchId: string) {
+    const params = new URLSearchParams();
+    if (branchId) params.set("branch", branchId);
+    const qs = params.toString();
+    router.push(`/showroom/${token}${qs ? `?${qs}` : ""}`);
+  }
 
   const filtered = useMemo(() => {
     return products.filter((p) => {
@@ -55,7 +68,9 @@ export default function PublicGridClient({
   }, [products, q, categoryFilter, brandFilter]);
 
   function productImage(p: Product): string | null {
-    const withImg = p.variants.find((v) => v.imageUrl && v.imageUrl.trim() !== "");
+    const withImg = p.variants.find(
+      (v) => v.imageUrl && v.imageUrl.trim() !== ""
+    );
     return withImg?.imageUrl ?? null;
   }
 
@@ -85,12 +100,24 @@ export default function PublicGridClient({
         <div className={styles.intro}>
           <h2 className={styles.introTitle}>Browse our products</h2>
           <p className={styles.introText}>
-            Click any product to see images, variants, and prices. Contact us to
-            order.
+            Click any product to see images, variants, and prices. Contact us
+            to order.
           </p>
         </div>
 
         <div className={styles.filters}>
+          <select
+            className={styles.select}
+            value={initialBranchId ?? ""}
+            onChange={(e) => setBranch(e.target.value)}
+          >
+            <option value="">All branches</option>
+            {locations.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name} ({l.code})
+              </option>
+            ))}
+          </select>
           <input
             className={styles.search}
             placeholder="Search products…"
@@ -126,7 +153,9 @@ export default function PublicGridClient({
         {filtered.length === 0 ? (
           <div className={styles.emptyState}>
             {products.length === 0
-              ? "No products available at the moment."
+              ? initialBranchId
+                ? "No products available at this branch right now."
+                : "No products available at the moment."
               : "No products match your filters."}
           </div>
         ) : (
@@ -136,13 +165,19 @@ export default function PublicGridClient({
               return (
                 <Link
                   key={p.id}
-                  href={`/showroom/${token}/${p.id}`}
+                  href={`/showroom/${token}/${p.id}${
+                    initialBranchId ? `?branch=${initialBranchId}` : ""
+                  }`}
                   className={styles.card}
                 >
                   <div className={styles.cardImageWrap}>
                     {img ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={img} alt={p.name} className={styles.cardImage} />
+                      <img
+                        src={img}
+                        alt={p.name}
+                        className={styles.cardImage}
+                      />
                     ) : (
                       <div className={styles.cardPlaceholder}>🏺</div>
                     )}
@@ -158,7 +193,9 @@ export default function PublicGridClient({
                     )}
                     <h3 className={styles.cardName}>{p.name}</h3>
                     {p.categoryName && (
-                      <div className={styles.cardCategory}>{p.categoryName}</div>
+                      <div className={styles.cardCategory}>
+                        {p.categoryName}
+                      </div>
                     )}
                     <div className={styles.cardMeta}>
                       <div className={styles.cardPrice}>{priceRange(p)}</div>

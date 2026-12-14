@@ -27,10 +27,14 @@ type Product = {
 export default function PublicDetailClient({
   businessName,
   token,
+  branchId,
+  branchName,
   product,
 }: {
   businessName: string;
   token: string;
+  branchId: string | null;
+  branchName: string | null;
   product: Product;
 }) {
   const [lightbox, setLightbox] = useState<string | null>(null);
@@ -61,9 +65,41 @@ export default function PublicDetailClient({
       </header>
 
       <div className={styles.page}>
-        <Link href={`/showroom/${token}`} className={styles.backLink}>
+        <Link
+          href={`/showroom/${token}${branchId ? `?branch=${branchId}` : ""}`}
+          className={styles.backLink}
+        >
           ← Back to catalogue
         </Link>
+
+        {branchName && (
+          <div
+            style={{
+              background: "#EFF6FF",
+              color: "#1E40AF",
+              padding: "10px 14px",
+              borderRadius: 8,
+              fontSize: 13,
+              marginBottom: "var(--space-4)",
+              border: "1px solid #BFDBFE",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 8,
+            }}
+          >
+            <span>
+              Showing availability at <strong>{branchName}</strong>
+            </span>
+            <Link
+              href={`/showroom/${token}`}
+              style={{ color: "inherit", textDecoration: "underline", fontSize: 12 }}
+            >
+              View all branches
+            </Link>
+          </div>
+        )}
 
         <div className={styles.detailHeader}>
           <div>
