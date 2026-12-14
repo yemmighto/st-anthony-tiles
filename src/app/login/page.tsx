@@ -1,143 +1,85 @@
-"use client";
+import { prisma } from "@/lib/db";
+import LoginForm from "./login-form";
 
-import { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
-import styles from "./login.module.css";
-import PasswordInput from "@/components/PasswordInput";
+// Fresh tiles every visit + fresh shuffle client-side. Small query so
+// dynamic is cheap.
+export const dynamic = "force-dynamic";
 
-function LoginForm() {
-  const router = useRouter();
-  const params = useSearchParams();
+type ShowcaseTile = {
+  id: string;
+  label: string;
+  sublabel: string | null;
+  imageUrl: string;
+};
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [checking, setChecking] = useState(true);
+async function getShowcaseData(): Promise<{
+  businessName: string;
+  tiles: ShowcaseTile[];
+}> {
+  const envBizId = process.env.LOGIN_SHOWCASE_BUSINESS_ID;
 
-  // If the visitor already has a genuinely valid session, send them
-  // straight to the dashboard. If the session cookie is stale (e.g. the
-  // user was disabled), /api/rbac/me reports unauthenticated and we
-  // simply show the login form.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/rbac/me", { cache: "no-store" });
-        const json = await res.json();
-        if (!cancelled && json?.data?.authenticated) {
-          const next = params.get("next") || "/dashboard";
-          router.replace(next);
-          return;
-        }
-      } catch {
-        // ignore
-      }
-      if (!cancelled) setChecking(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [router, params]);
+  let business: { id: string; name: string } | null = null;
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-
-      const json = await res.json();
-
-      if (!res.ok) {
-        setError(json?.error?.message || "Login failed");
-        setLoading(false);
-        return;
-      }
-
-      const next = params.get("next") || "/dashboard";
-      router.push(next);
-      router.refresh();
-    } catch {
-      setError("Network error. Try again.");
-      setLoading(false);
-    }
+  if (envBizId) {
+    business = await prisma.business.findUnique({
+      where: { id: envBizId },
+      select: { id: true, name: true },
+    });
   }
 
-  if (checking) {
-    return (
-      <main className={styles.page}>
-        <div className={styles.card}>
-          <h1 className={styles.brand}>ERP</h1>
-          <p className={styles.tagline}>Checking session…</p>
-        </div>
-      </main>
-    );
+  if (!business) {
+    business = await prisma.business.findFirst({
+      where: { showroomToken: { not: null } },
+      select: { id: true, name: true },
+    });
   }
 
-  return (
-    <main className={styles.page}>
-      <div className={styles.card}>
-        <h1 className={styles.brand}>ERP</h1>
-        <p className={styles.tagline}>Sign in to continue</p>
+  if (!business) {
+    business = await prisma.business.findFirst({
+      select: { id: true, name: true },
+      orderBy: { createdAt: "asc" },
+    });
+  }
 
-        {error && <div className={styles.error}>{error}</div>}
+  if (!business) {
+    return { businessName: "ST ANTHONY BUILDERS", tiles: [] };
+  }
 
-        <form className={styles.form} onSubmit={onSubmit}>
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="email">Email</label>
-            <input
-              id="email"
-              className={styles.input}
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="owner@example.com"
-            />
-          </div>
+  const variants = await prisma.productVariant.findMany({
+    where: {
+      status: "active",
+      imageUrl: { not: null },
+      product: {
+        businessId: business.id,
+        status: "active",
+      },
+    },
+    select: {
+      id: true,
+      imageUrl: true,
+      colour: true,
+      size: true,
+      product: { select: { name: true } },
+    },
+    take: 24,
+  });
 
-          <div className={styles.field}>
-            <label className={styles.label} htmlFor="password">Password</label>
-            <PasswordInput
-              id="password"
-              className={styles.input}
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={setPassword}
-              placeholder="••••••••"
-            />
-          </div>
+  const tiles: ShowcaseTile[] = variants
+    .filter(
+      (v): v is typeof v & { imageUrl: string } =>
+        v.imageUrl !== null && v.imageUrl.trim() !== ""
+    )
+    .map((v) => ({
+      id: v.id,
+      label: v.product.name,
+      sublabel: [v.colour, v.size].filter(Boolean).join(" · ") || null,
+      imageUrl: v.imageUrl,
+    }));
 
-          <button className={styles.button} type="submit" disabled={loading}>
-            {loading ? "Signing in…" : "Sign in"}
-          </button>
-        </form>
-
-        <div style={{ marginTop: 12, textAlign: "center", fontSize: 12 }}>
-          <Link href="/forgot-password" style={{ color: "var(--color-primary)" }}>
-            Forgot password?
-          </Link>
-        </div>
-
-        
-      </div>
-    </main>
-  );
+  return { businessName: business.name, tiles };
 }
 
-export default function LoginPage() {
-  return (
-    <Suspense fallback={null}>
-      <LoginForm />
-    </Suspense>
-  );
+export default async function LoginPage() {
+  const { businessName, tiles } = await getShowcaseData();
+  return <LoginForm businessName={businessName} showcaseTiles={tiles} />;
 }

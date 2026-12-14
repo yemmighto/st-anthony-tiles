@@ -1,109 +1,330 @@
+/* ─────────────────────────────────────────────────
+   Login page — dark theme two-column layout
+   ───────────────────────────────────────────────── */
+
 .page {
+  /* Override app-level color vars locally so shared components
+     (PasswordInput etc.) pick up dark styling on this page only. */
+  --color-surface: #141414;
+  --color-surface-alt: #0a0a0a;
+  --color-bg: #0a0a0a;
+  --color-bg-subtle: #141414;
+  --color-border: #2a2a2a;
+  --color-text: #f5f5f5;
+  --color-text-muted: #a0a0a0;
+  --color-primary: #d4a650;
+  --color-primary-hover: #e0b865;
+  --color-primary-fg: #0a0a0a;
+  --color-danger-bg: rgba(220, 38, 38, 0.12);
+  --color-danger-fg: #fca5a5;
+  --color-success-fg: #86efac;
+
+  min-height: 100vh;
+  background: #0a0a0a;
+  color: #f5f5f5;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+.split {
+  width: 100%;
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(360px, 40%) 1fr;
+}
+
+/* ─── LEFT: form panel ─── */
+.formPanel {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  padding: var(--space-5);
-  background: var(--color-surface-alt);
+  padding: 48px 40px;
+  background: #0a0a0a;
 }
 
-.card {
+.formInner {
   width: 100%;
-  max-width: 400px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-6);
-  box-shadow: var(--shadow-md);
+  max-width: 380px;
 }
 
-.brand {
-  font-size: 22px;
+.brandLine {
+  font-size: 12px;
   font-weight: 600;
-  color: var(--color-primary);
-  margin: 0 0 var(--space-1) 0;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d4a650;
+  margin-bottom: 20px;
 }
 
-.tagline {
+.heading {
+  font-size: 32px;
+  font-weight: 600;
+  color: #ffffff;
+  margin: 0 0 10px 0;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.subheading {
   font-size: 13px;
-  color: var(--color-text-muted);
-  margin: 0 0 var(--space-6) 0;
+  color: #a0a0a0;
+  margin: 0 0 32px 0;
+  line-height: 1.6;
+}
+
+.error {
+  background: rgba(220, 38, 38, 0.1);
+  color: #fca5a5;
+  border: 1px solid rgba(220, 38, 38, 0.3);
+  padding: 12px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  margin-bottom: 20px;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: 18px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .label {
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-text-muted);
+  color: #d0d0d0;
+  letter-spacing: 0.02em;
 }
 
 .input {
-  height: 40px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid #2a2a2a;
+  border-radius: 6px;
   font-size: 14px;
+  color: #f5f5f5;
+  background: #141414;
   outline: none;
-  background: var(--color-surface);
-  transition: border-color 0.15s, box-shadow 0.15s;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.input::placeholder {
+  color: #6a6a6a;
 }
 
 .input:focus {
-  border-color: var(--color-primary);
-  box-shadow: 0 0 0 3px rgba(15, 61, 92, 0.12);
+  border-color: #d4a650;
+  background: #1a1a1a;
 }
 
 .button {
-  height: 42px;
+  height: 46px;
   border: none;
-  border-radius: var(--radius-md);
-  background: var(--color-primary);
-  color: white;
+  border-radius: 6px;
+  background: #d4a650;
+  color: #0a0a0a;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  margin-top: 8px;
   transition: background 0.15s;
 }
 
 .button:hover:not(:disabled) {
-  background: var(--color-primary-hover);
+  background: #e0b865;
 }
 
 .button:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: not-allowed;
 }
 
-.error {
-  background: var(--color-danger-bg);
-  color: var(--color-danger-fg);
-  padding: var(--space-3);
-  border-radius: var(--radius-md);
-  font-size: 13px;
-}
-
-.hint {
-  margin-top: var(--space-5);
-  padding-top: var(--space-4);
-  border-top: 1px solid var(--color-border);
+.links {
+  text-align: right;
   font-size: 12px;
-  color: var(--color-text-muted);
-  text-align: center;
 }
 
-.hint code {
-  background: var(--color-surface-alt);
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: ui-monospace, monospace;
+.link {
+  color: #d4a650;
+  text-decoration: none;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.footerNote {
+  margin-top: 40px;
+  padding-top: 20px;
+  border-top: 1px solid #1f1f1f;
+  font-size: 11px;
+  color: #6a6a6a;
+  letter-spacing: 0.03em;
+}
+
+/* ─── RIGHT: showcase panel ─── */
+.showcasePanel {
+  background: #0d0d0d;
+  padding: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.showcase {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 16px;
+  width: 100%;
+  height: 100%;
+  max-width: 720px;
+  max-height: 660px;
+}
+
+.tileCard {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1a1a1a;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  transition: transform 0.3s ease;
+  min-height: 140px;
+}
+
+.tileCard:hover {
+  transform: translateY(-2px);
+}
+
+.tileImage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.tileImage img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tileLabel {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.9) 0%,
+    rgba(0, 0, 0, 0.6) 50%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  letter-spacing: 0.03em;
+}
+
+.tileSublabel {
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  color: #b0b0b0;
+  margin-top: 2px;
+}
+
+/* ─── CSS pattern placeholders (used when fewer than 6 real images) ─── */
+
+.tileTerracotta {
+  background: linear-gradient(135deg, #b8492a 0%, #8f3418 100%);
+}
+
+.tileMarble {
+  background:
+    linear-gradient(135deg, transparent 42%, rgba(170, 170, 170, 0.45) 45%, transparent 48%),
+    linear-gradient(42deg, transparent 28%, rgba(190, 190, 190, 0.35) 30%, transparent 32%),
+    linear-gradient(135deg, #f2efe8 0%, #d4cfc5 100%);
+}
+
+.tileMosaic {
+  background-color: #2d5f5e;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.28) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.28) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.tileSlate {
+  background: linear-gradient(135deg, #3a4652 0%, #252e37 100%);
+}
+
+.tileEncaustic {
+  background:
+    radial-gradient(circle at 22% 78%, #c14a2a 0%, #c14a2a 12%, transparent 34%),
+    radial-gradient(circle at 78% 22%, #c14a2a 0%, #c14a2a 12%, transparent 34%),
+    radial-gradient(circle at 50% 50%, #d97e3a 0%, transparent 45%),
+    linear-gradient(135deg, #f5e6d3 0%, #e8d4b8 100%);
+}
+
+.tileFluted {
+  background: repeating-linear-gradient(
+    90deg,
+    #a8b89a 0px,
+    #a8b89a 10px,
+    #8fa07e 10px,
+    #8fa07e 20px
+  );
+}
+
+/* ─── Responsive: hide showcase below tablet ─── */
+
+@media (max-width: 900px) {
+  .split {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .formPanel {
+    padding: 32px 24px;
+    align-items: flex-start;
+  }
+
+  .showcasePanel {
+    padding: 20px;
+    border-top: 1px solid #1f1f1f;
+    min-height: 320px;
+  }
+
+  .showcase {
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(2, 1fr);
+    gap: 10px;
+    max-height: 320px;
+  }
+
+  .tileLabel {
+    font-size: 10px;
+    padding: 6px 8px;
+  }
+}
+
+@media (max-width: 560px) {
+  .heading {
+    font-size: 24px;
+  }
+
+  .showcasePanel {
+    display: none;
+  }
 }

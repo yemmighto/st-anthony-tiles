@@ -9,7 +9,7 @@
 .topbar {
   height: 56px;
   background: var(--color-primary);
-  color: white;
+  color: var(--color-primary-text);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -30,14 +30,14 @@
 }
 
 .backBtn {
-  color: rgba(255, 255, 255, 0.85);
+  color: color-mix(in srgb, var(--color-primary-text) 85%, transparent);
   font-size: 12px;
   text-decoration: none;
   padding: 6px 10px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: color-mix(in srgb, var(--color-primary-text) 8%, transparent);
 }
-.backBtn:hover { background: rgba(255, 255, 255, 0.16); }
+.backBtn:hover { background: color-mix(in srgb, var(--color-primary-text) 16%, transparent); }
 
 .topbarRight {
   display: flex;
@@ -48,8 +48,8 @@
 
 .branchSelect {
   height: 32px;
-  background: rgba(255, 255, 255, 0.12);
-  color: white;
+  background: color-mix(in srgb, var(--color-primary-text) 12%, transparent);
+  color: var(--color-primary-text);
   border: none;
   border-radius: 8px;
   padding: 0 10px;
@@ -60,7 +60,7 @@
 .branchSelect option { color: var(--color-text); }
 
 .userMeta {
-  color: rgba(255, 255, 255, 0.75);
+  color: color-mix(in srgb, var(--color-primary-text) 75%, transparent);
 }
 
 .main {

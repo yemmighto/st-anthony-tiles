@@ -351,9 +351,9 @@ export default function PosClient({
               <button
                 onClick={() => reloadShift()}
                 style={{
-                  background: "rgba(255,255,255,0.08)",
-                  color: "white",
-                  border: "1px solid rgba(255,255,255,0.35)",
+                  background: "color-mix(in srgb, var(--color-primary-text) 8%, transparent)",
+                  color: "var(--color-primary-text)",
+                  border: "1px solid color-mix(in srgb, var(--color-primary-text) 35%, transparent)",
                   padding: "5px 10px",
                   borderRadius: 8,
                   fontSize: 12,
@@ -370,7 +370,7 @@ export default function PosClient({
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span
                   style={{
-                    background: "rgba(255,255,255,0.14)",
+                    background: "color-mix(in srgb, var(--color-primary-text) 14%, transparent)",
                     padding: "4px 10px",
                     borderRadius: 8,
                     fontSize: 12,
@@ -382,9 +382,9 @@ export default function PosClient({
                 <button
                   onClick={() => setCloseShiftOpen(true)}
                   style={{
-                    background: "rgba(255,255,255,0.08)",
-                    color: "white",
-                    border: "1px solid rgba(255,255,255,0.35)",
+                    background: "color-mix(in srgb, var(--color-primary-text) 8%, transparent)",
+                    color: "var(--color-primary-text)",
+                    border: "1px solid color-mix(in srgb, var(--color-primary-text) 35%, transparent)",
                     padding: "5px 10px",
                     borderRadius: 8,
                     fontSize: 12,
@@ -399,8 +399,8 @@ export default function PosClient({
               <button
                 onClick={() => setOpenShiftOpen(true)}
                 style={{
-                  background: "#C9772B",
-                  color: "white",
+                  background: "var(--color-accent)",
+                  color: "var(--color-primary-text)",
                   border: "none",
                   padding: "6px 12px",
                   borderRadius: 8,
