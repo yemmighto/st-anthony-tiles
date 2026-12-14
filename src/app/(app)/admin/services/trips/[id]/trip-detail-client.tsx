@@ -22,7 +22,7 @@ type TripData = {
   distanceKm: number | null;
   loadDescription: string | null;
   loadWeightTons: number | null;
-  relatedOrder: { id: string; orderNumber: string } | null;
+  relatedOrders: { id: string; orderNumber: string }[];
   customerCharge: number;
   paidAmount: number;
   balanceDue: number;
@@ -212,7 +212,7 @@ export default function TripDetailClient({
             </div>
           </div>
         </div>
-        {trip.relatedOrder && (
+        {trip.relatedOrders.length > 0 && (
           <div
             style={{
               marginTop: 16,
@@ -220,10 +220,27 @@ export default function TripDetailClient({
               borderTop: "1px solid var(--color-border)",
             }}
           >
-            <div className={styles.kpiLabel}>Related order</div>
-            <Link href={`/orders/${trip.relatedOrder.id}`} className={styles.link}>
-              {trip.relatedOrder.orderNumber}
-            </Link>
+            <div className={styles.kpiLabel}>
+              Related orders ({trip.relatedOrders.length})
+            </div>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "4px 12px",
+                marginTop: 4,
+              }}
+            >
+              {trip.relatedOrders.map((o) => (
+                <Link
+                  key={o.id}
+                  href={`/orders/${o.id}`}
+                  className={styles.link}
+                >
+                  {o.orderNumber}
+                </Link>
+              ))}
+            </div>
           </div>
         )}
         {trip.notes && (

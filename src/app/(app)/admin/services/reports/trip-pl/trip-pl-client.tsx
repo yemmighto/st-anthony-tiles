@@ -26,10 +26,10 @@ type TripRow = {
   grossProfit: number;
   paidAmount: number;
   balanceDue: number;
-  relatedOrder: { id: string; orderNumber: string } | null;
+  relatedOrders: { id: string; orderNumber: string }[];
 };
 
-type Totals = Omit<TripRow, "id" | "tripNumber" | "tripDate" | "status" | "truck" | "driver" | "origin" | "destination" | "fuelLitres" | "relatedOrder">;
+type Totals = Omit<TripRow, "id" | "tripNumber" | "tripDate" | "status" | "truck" | "driver" | "origin" | "destination" | "fuelLitres" | "relatedOrders">;
 
 type Filters = {
   from?: string;
@@ -285,15 +285,22 @@ export default function TripPLClient({
                     <span className={statusBadgeClass(t.status)}>{t.status}</span>
                   </td>
                   <td>
-                    {t.relatedOrder ? (
-                      <Link
-                        href={`/orders/${t.relatedOrder.id}`}
-                        className={styles.link}
-                      >
-                        {t.relatedOrder.orderNumber}
-                      </Link>
-                    ) : (
+                    {t.relatedOrders.length === 0 ? (
                       <span className={styles.muted}>—</span>
+                    ) : (
+                      <>
+                        {t.relatedOrders.map((o, i) => (
+                          <span key={o.id}>
+                            {i > 0 && ", "}
+                            <Link
+                              href={`/orders/${o.id}`}
+                              className={styles.link}
+                            >
+                              {o.orderNumber}
+                            </Link>
+                          </span>
+                        ))}
+                      </>
                     )}
                   </td>
                   <td className={styles.num}>{formatNaira(t.customerCharge)}</td>

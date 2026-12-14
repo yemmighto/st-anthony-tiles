@@ -1237,7 +1237,7 @@ model Order {
   expenses         Expense[]
   purchaseOrders   PurchaseOrder[]
   sales            Sale[]
-  relatedTrips     Trip[]              @relation("TripRelatedOrder")
+  relatedTrips     Trip[]              @relation("TripRelatedOrders")
 
   @@unique([businessId, orderNumber])
   @@index([businessId, createdAt])
@@ -1374,8 +1374,6 @@ model Trip {
   loadDescription String?
   loadWeightTons  Decimal? @db.Decimal(10, 2)
 
-  relatedOrderId String? // optional link to a wholesale order this trip served
-
   // Revenue
   customerCharge Decimal   @db.Decimal(14, 2)
   paidAmount     Decimal   @default(0) @db.Decimal(14, 2)
@@ -1404,7 +1402,7 @@ model Trip {
   truck         Truck         @relation(fields: [truckId], references: [id])
   driver        Driver        @relation(fields: [driverId], references: [id])
   customer      Customer?     @relation(fields: [customerId], references: [id])
-  relatedOrder  Order?        @relation("TripRelatedOrder", fields: [relatedOrderId], references: [id])
+  relatedOrders Order[]       @relation("TripRelatedOrders")
   createdByUser User          @relation("TripCreatedBy", fields: [createdBy], references: [id])
   expenses      TripExpense[]
 

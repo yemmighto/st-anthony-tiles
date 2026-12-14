@@ -31,7 +31,7 @@ export type TripInitial = {
   distanceKm: number | null;
   loadDescription: string | null;
   loadWeightTons: number | null;
-  relatedOrderId: string | null;
+  relatedOrderIds: string[];
   customerCharge: number;
   paidAmount: number;
   driverSalary: number;
@@ -60,9 +60,6 @@ export default function TripForm({
 }) {
   const router = useRouter();
 
-  // Stable idempotency key for this form mount. Survives re-renders,
-  // resets on fresh page load. Prevents double-click / network-retry
-  // duplicates. Edit mode doesn't use it.
   const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const [tripDate, setTripDate] = useState(
@@ -104,29 +101,37 @@ export default function TripForm({
   );
   const [notes, setNotes] = useState(initial?.notes ?? "");
 
-  // ── Order picker state ──
-  const [relatedOrderId, setRelatedOrderId] = useState(
-    initial?.relatedOrderId ?? defaultOrderId ?? ""
+  // ── Multi-order picker ──
+  const [relatedOrderIds, setRelatedOrderIds] = useState<string[]>(
+    initial?.relatedOrderIds ?? (defaultOrderId ? [defaultOrderId] : [])
   );
   const [orderSearch, setOrderSearch] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedOrder = orders.find((o) => o.id === relatedOrderId) ?? null;
+  const selectedOrders = useMemo(
+    () =>
+      relatedOrderIds
+        .map((id) => orders.find((o) => o.id === id))
+        .filter((o): o is OrderOpt => Boolean(o)),
+    [relatedOrderIds, orders]
+  );
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
-    if (!q) return orders.slice(0, 20);
+    const notSelected = (o: OrderOpt) => !relatedOrderIds.includes(o.id);
+    if (!q) return orders.filter(notSelected).slice(0, 20);
     return orders
       .filter(
         (o) =>
-          o.orderNumber.toLowerCase().includes(q) ||
-          o.customerName.toLowerCase().includes(q) ||
-          String(o.invoiceTotal).includes(q)
+          notSelected(o) &&
+          (o.orderNumber.toLowerCase().includes(q) ||
+            o.customerName.toLowerCase().includes(q) ||
+            String(o.invoiceTotal).includes(q))
       )
       .slice(0, 20);
-  }, [orderSearch, orders]);
+  }, [orderSearch, orders, relatedOrderIds]);
 
   // ── Live P&L preview ──
   const charge = Number(customerCharge) || 0;
@@ -143,36 +148,49 @@ export default function TripForm({
   const profit = charge - totalCost;
   const balance = charge - paid;
 
+  function addOrder(id: string) {
+    setRelatedOrderIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    setOrderSearch("");
+  }
+
+  function removeOrder(id: string) {
+    setRelatedOrderIds((prev) => prev.filter((x) => x !== id));
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    // Pre-submit check: warn if the linked order already has trips.
-    // User can confirm to create another one (e.g. multi-truck delivery).
-    if (mode === "create" && relatedOrderId) {
-      try {
-        const check = await fetch(
-          `/api/orders/${relatedOrderId}/existing-trips`
-        );
-        if (check.ok) {
-          const json = await check.json();
-          const existing = json.data;
-          if (existing?.hasTrip) {
-            const tripList = (existing.trips ?? [])
-              .map((t: { tripNumber: string }) => t.tripNumber)
-              .join(", ");
-            const proceed = window.confirm(
-              `Order ${selectedOrder?.orderNumber ?? ""} already has ${
-                existing.tripCount ?? existing.trips?.length ?? 0
-              } trip(s): ${tripList}.\n\nCreate another delivery trip for this order anyway?`
-            );
-            if (!proceed) {
-              return;
+    // Pre-submit: warn if any linked order already has trips
+    if (mode === "create" && relatedOrderIds.length > 0) {
+      const warnings: string[] = [];
+      for (const orderId of relatedOrderIds) {
+        try {
+          const check = await fetch(
+            `/api/orders/${orderId}/existing-trips`
+          );
+          if (check.ok) {
+            const json = await check.json();
+            const existing = json.data;
+            if (existing?.hasTrip) {
+              const o = orders.find((x) => x.id === orderId);
+              const tripList = (existing.trips ?? [])
+                .map((t: { tripNumber: string }) => t.tripNumber)
+                .join(", ");
+              warnings.push(`${o?.orderNumber ?? orderId}: ${tripList}`);
             }
           }
+        } catch {
+          // ignore — server idempotency is the safety net
         }
-      } catch {
-        // network error — proceed; server idempotency is the safety net
+      }
+      if (warnings.length > 0) {
+        const proceed = window.confirm(
+          `The following linked order(s) already have delivery trips:\n\n${warnings.join(
+            "\n"
+          )}\n\nCreate a new delivery trip anyway?`
+        );
+        if (!proceed) return;
       }
     }
 
@@ -186,7 +204,7 @@ export default function TripForm({
       origin: origin.trim(),
       destination: destination.trim(),
       distanceKm: distanceKm ? Number(distanceKm) : null,
-      relatedOrderId: relatedOrderId || null,
+      relatedOrderIds,
       customerCharge: charge,
       paidAmount: paid,
       driverSalary: salary,
@@ -334,70 +352,91 @@ export default function TripForm({
             </div>
           </div>
 
-          {/* Order picker */}
+          {/* Multi-order picker */}
           <div className={styles.field} style={{ position: "relative" }}>
-            <label className={styles.label}>Linked order (optional)</label>
-            {selectedOrder ? (
-              <div className={styles.selectedOrder}>
-                <div className={styles.selectedOrderInfo}>
-                  <div>
-                    <strong>{selectedOrder.orderNumber}</strong>{" "}
-                    · {selectedOrder.customerName}
+            <label className={styles.label}>
+              Linked orders (optional
+              {relatedOrderIds.length > 0
+                ? ` — ${relatedOrderIds.length} selected`
+                : ""}
+              )
+            </label>
+
+            {selectedOrders.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  marginBottom: 8,
+                }}
+              >
+                {selectedOrders.map((o) => (
+                  <div key={o.id} className={styles.selectedOrder}>
+                    <div className={styles.selectedOrderInfo}>
+                      <div>
+                        <strong>{o.orderNumber}</strong> · {o.customerName}
+                      </div>
+                      <div className={styles.muted} style={{ fontSize: 12 }}>
+                        {formatNaira(o.invoiceTotal)} · {o.status}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className={styles.selectedOrderClear}
+                      onClick={() => removeOrder(o.id)}
+                    >
+                      Remove
+                    </button>
                   </div>
-                  <div className={styles.muted} style={{ fontSize: 12 }}>
-                    {formatNaira(selectedOrder.invoiceTotal)} · {selectedOrder.status}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className={styles.selectedOrderClear}
-                  onClick={() => setRelatedOrderId("")}
-                >
-                  Clear
-                </button>
+                ))}
               </div>
-            ) : (
-              <>
-                <input
-                  className={styles.input}
-                  placeholder="Search orders by number, customer, or amount…"
-                  value={orderSearch}
-                  onChange={(e) => setOrderSearch(e.target.value)}
-                />
-                {orderSearch.length > 0 && (
-                  <div className={styles.orderDropdown}>
-                    {filteredOrders.length === 0 ? (
-                      <div className={styles.orderEmpty}>No matching orders</div>
-                    ) : (
-                      filteredOrders.map((o) => (
-                        <button
-                          key={o.id}
-                          type="button"
-                          className={styles.orderOption}
-                          onClick={() => {
-                            setRelatedOrderId(o.id);
-                            setOrderSearch("");
-                          }}
-                        >
-                          <div>
-                            <strong>{o.orderNumber}</strong> · {o.customerName}
-                          </div>
-                          <div
-                            className={styles.muted}
-                            style={{ fontSize: 12, marginTop: 2 }}
-                          >
-                            {formatNaira(o.invoiceTotal)} · {o.status}
-                          </div>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-                <div className={styles.hint}>
-                  Leave empty for a pure truck-rental trip with no linked order.
-                </div>
-              </>
             )}
+
+            <input
+              className={styles.input}
+              placeholder={
+                relatedOrderIds.length === 0
+                  ? "Search orders by number, customer, or amount…"
+                  : "Add another order…"
+              }
+              value={orderSearch}
+              onChange={(e) => setOrderSearch(e.target.value)}
+            />
+
+            {orderSearch.length > 0 && (
+              <div className={styles.orderDropdown}>
+                {filteredOrders.length === 0 ? (
+                  <div className={styles.orderEmpty}>
+                    No matching orders
+                  </div>
+                ) : (
+                  filteredOrders.map((o) => (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className={styles.orderOption}
+                      onClick={() => addOrder(o.id)}
+                    >
+                      <div>
+                        <strong>{o.orderNumber}</strong> · {o.customerName}
+                      </div>
+                      <div
+                        className={styles.muted}
+                        style={{ fontSize: 12, marginTop: 2 }}
+                      >
+                        {formatNaira(o.invoiceTotal)} · {o.status}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            <div className={styles.hint}>
+              Leave empty for a pure truck-rental trip. Link multiple
+              orders if this trip delivers for more than one wholesale order.
+            </div>
           </div>
 
           <div className={styles.field}>
@@ -413,7 +452,8 @@ export default function TripForm({
               <option value="paid">Paid</option>
             </select>
             <div className={styles.hint}>
-              If balance due is zero, status will be set to <strong>Paid</strong> automatically on save.
+              If balance due is zero, status will be set to{" "}
+              <strong>Paid</strong> automatically on save.
             </div>
           </div>
         </div>
@@ -538,7 +578,9 @@ export default function TripForm({
               <span>−{formatNaira(manager)}</span>
             </div>
             <div className={styles.previewRow}>
-              <span>Fuel ({litres}L × ₦{pricePerLitre.toLocaleString()})</span>
+              <span>
+                Fuel ({litres}L × ₦{pricePerLitre.toLocaleString()})
+              </span>
               <span>−{formatNaira(fuelCost)}</span>
             </div>
             <div className={styles.previewRow}>
@@ -596,7 +638,11 @@ export default function TripForm({
             Cancel
           </Link>
           <button type="submit" className={styles.primaryBtn} disabled={saving}>
-            {saving ? "Saving…" : mode === "edit" ? "Save changes" : "Record trip"}
+            {saving
+              ? "Saving…"
+              : mode === "edit"
+              ? "Save changes"
+              : "Record trip"}
           </button>
         </div>
       </form>

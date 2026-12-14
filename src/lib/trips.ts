@@ -94,7 +94,7 @@ export type CreateTripParams = {
   distanceKm?: number | null;
   loadDescription?: string | null;
   loadWeightTons?: number | null;
-  relatedOrderId?: string | null;
+  relatedOrderIds?: string[];
   customerCharge: number;
   paidAmount: number;
   driverSalary: number;
@@ -139,13 +139,16 @@ export async function createTrip(
     resolvedCustomerPhone = customer.phone;
   }
 
-  // Related order is optional — if provided, must belong to business
-  if (params.relatedOrderId) {
-    const order = await tx.order.findFirst({
-      where: { id: params.relatedOrderId, businessId: params.businessId },
+  // Related orders are optional — all must belong to this business
+  const relatedOrderIds = Array.from(new Set(params.relatedOrderIds ?? []));
+  if (relatedOrderIds.length > 0) {
+    const orders = await tx.order.findMany({
+      where: { id: { in: relatedOrderIds }, businessId: params.businessId },
       select: { id: true },
     });
-    if (!order) throw new TripError("Related order not found", 404);
+    if (orders.length !== relatedOrderIds.length) {
+      throw new TripError("One or more related orders not found", 404);
+    }
   }
 
   const totals = computeTripTotals({
@@ -177,7 +180,6 @@ export async function createTrip(
       distanceKm: params.distanceKm != null ? dec(params.distanceKm) : null,
       loadDescription: params.loadDescription || null,
       loadWeightTons: params.loadWeightTons != null ? dec(params.loadWeightTons) : null,
-      relatedOrderId: params.relatedOrderId ?? null,
       customerCharge: dec(params.customerCharge),
       paidAmount: dec(params.paidAmount),
       balanceDue: dec(totals.balanceDue),
@@ -195,6 +197,14 @@ export async function createTrip(
     },
     select: { id: true, tripNumber: true },
   });
+
+  // Insert junction rows for the related orders (M2M)
+  for (const orderId of relatedOrderIds) {
+    await tx.$executeRaw`
+      INSERT INTO "_TripRelatedOrders" ("A", "B")
+      VALUES (${orderId}, ${trip.id})
+    `;
+  }
 
   return trip;
 }
@@ -225,6 +235,18 @@ export async function updateTrip(
   ]);
   if (!truck) throw new TripError("Truck not found", 404);
   if (!driver) throw new TripError("Driver not found", 404);
+
+  // Validate related orders belong to business
+  const updateRelatedOrderIds = Array.from(new Set(params.relatedOrderIds ?? []));
+  if (updateRelatedOrderIds.length > 0) {
+    const orders = await tx.order.findMany({
+      where: { id: { in: updateRelatedOrderIds }, businessId: params.businessId },
+      select: { id: true },
+    });
+    if (orders.length !== updateRelatedOrderIds.length) {
+      throw new TripError("One or more related orders not found", 404);
+    }
+  }
 
   let resolvedCustomerName: string | null = params.customerName ?? null;
   let resolvedCustomerPhone = params.customerPhone ?? null;
@@ -264,7 +286,6 @@ export async function updateTrip(
       distanceKm: params.distanceKm != null ? dec(params.distanceKm) : null,
       loadDescription: params.loadDescription || null,
       loadWeightTons: params.loadWeightTons != null ? dec(params.loadWeightTons) : null,
-      relatedOrderId: params.relatedOrderId ?? null,
       customerCharge: dec(params.customerCharge),
       paidAmount: dec(params.paidAmount),
       balanceDue: dec(totals.balanceDue),
@@ -280,6 +301,15 @@ export async function updateTrip(
       notes: params.notes || null,
     },
   });
+
+  // Replace all related order links: delete existing then insert new
+  await tx.$executeRaw`DELETE FROM "_TripRelatedOrders" WHERE "B" = ${params.tripId}`;
+  for (const orderId of updateRelatedOrderIds) {
+    await tx.$executeRaw`
+      INSERT INTO "_TripRelatedOrders" ("A", "B")
+      VALUES (${orderId}, ${params.tripId})
+    `;
+  }
 }
 
 // ─────────────────────────────────────────────────

@@ -15,7 +15,7 @@ export async function GET(
     const trips = await prisma.trip.findMany({
       where: {
         businessId: ctx.session.businessId,
-        relatedOrderId: id,
+        relatedOrders: { some: { id } },
         status: { notIn: ["cancelled"] },
       },
       select: { id: true, tripNumber: true, status: true },

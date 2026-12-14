@@ -9,6 +9,9 @@ export default async function EditTripPage({ params }: { params: Promise<{ id: s
 
   const trip = await prisma.trip.findFirst({
     where: { id, businessId: ctx.session.businessId },
+    include: {
+      relatedOrders: { select: { id: true } },
+    },
   });
   if (!trip) notFound();
 
@@ -67,7 +70,7 @@ export default async function EditTripPage({ params }: { params: Promise<{ id: s
         distanceKm: trip.distanceKm ? Number(trip.distanceKm) : null,
         loadDescription: trip.loadDescription,
         loadWeightTons: trip.loadWeightTons ? Number(trip.loadWeightTons) : null,
-        relatedOrderId: trip.relatedOrderId,
+        relatedOrderIds: trip.relatedOrders.map((o) => o.id),
         customerCharge: Number(trip.customerCharge),
         paidAmount: Number(trip.paidAmount),
         driverSalary: Number(trip.driverSalary),

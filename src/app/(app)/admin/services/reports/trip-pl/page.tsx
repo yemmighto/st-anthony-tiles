@@ -35,7 +35,7 @@ export default async function TripPLPage({
     ...(truckId ? { truckId } : {}),
     ...(driverId ? { driverId } : {}),
     ...(status ? { status } : {}),
-    ...(relatedOnly === "1" ? { relatedOrderId: { not: null } } : {}),
+    ...(relatedOnly === "1" ? { relatedOrders: { some: {} } } : {}),
   };
 
   const [trips, trucks, drivers] = await Promise.all([
@@ -44,7 +44,7 @@ export default async function TripPLPage({
       include: {
         truck: { select: { id: true, serialCode: true } },
         driver: { select: { id: true, name: true } },
-        relatedOrder: { select: { id: true, orderNumber: true } },
+        relatedOrders: { select: { id: true, orderNumber: true }, orderBy: { orderNumber: "asc" } },
       },
       orderBy: [{ tripDate: "desc" }, { createdAt: "desc" }],
       take: 1000,
@@ -106,7 +106,7 @@ export default async function TripPLPage({
         status: t.status,
         truck: t.truck,
         driver: t.driver,
-        relatedOrder: t.relatedOrder,
+        relatedOrders: t.relatedOrders,
         origin: t.origin,
         destination: t.destination,
         customerCharge: Number(t.customerCharge),
