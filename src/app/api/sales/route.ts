@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
         cashier: { select: { id: true, name: true } },
         customer: { select: { id: true, name: true } },
         _count: { select: { lines: true, payments: true } },
-        lines: { select: { remark: true, quantity: true } },
+        lines: { select: { remark: true } },
       },
       orderBy: { createdAt: "desc" },
       take: 200,
@@ -178,14 +178,14 @@ export async function GET(req: NextRequest) {
 
     return ok(
       sales.map((s) => {
-        const remarkAgg = new Map<string, number>();
+        // Distinct remark tags for this sale — quantity was removed because
+        // piece-tracked lines sum in PIECES while legacy lines sum in cartons,
+        // so "China×13" was ambiguous (13 pieces? 13 cartons?).
+        const remarkSet = new Set<string>();
         for (const l of s.lines) {
-          const key = l.remark ?? "Unmarked";
-          remarkAgg.set(key, (remarkAgg.get(key) ?? 0) + Number(l.quantity));
+          remarkSet.add(l.remark ?? "Unmarked");
         }
-        const remarks = Array.from(remarkAgg.entries())
-          .map(([k, v]) => `${k}×${v}`)
-          .join(", ");
+        const remarks = Array.from(remarkSet).join(", ");
 
         return {
         id: s.id,
