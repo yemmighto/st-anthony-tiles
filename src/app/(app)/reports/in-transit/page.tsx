@@ -2,6 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requirePagePermission } from "@/lib/rbac-server";
 import { formatNaira } from "@/lib/utils";
+import { formatStock } from "@/lib/stock-format";
 import styles from "../reports.module.css";
 
 export default async function InTransitReportPage() {
@@ -28,6 +29,7 @@ export default async function InTransitReportPage() {
             select: {
               sku: true,
               baseUnit: true,
+              piecesPerCarton: true,
               product: { select: { name: true } },
             },
           },
@@ -53,6 +55,7 @@ export default async function InTransitReportPage() {
     productName: string;
     sku: string;
     baseUnit: string;
+    piecesPerCarton: number | null;
     dispatchedQty: number;
     receivedQty: number;
     outstandingQty: number;
@@ -84,6 +87,7 @@ export default async function InTransitReportPage() {
         productName: l.productVariant.product.name,
         sku: l.productVariant.sku,
         baseUnit: l.productVariant.baseUnit,
+        piecesPerCarton: l.productVariant.piecesPerCarton,
         dispatchedQty: dispatched,
         receivedQty: received,
         outstandingQty: outstanding,
@@ -91,8 +95,14 @@ export default async function InTransitReportPage() {
     }
   }
 
-  // Aggregates
-  const totalOutstandingQty = rows.reduce((s, r) => s + r.outstandingQty, 0);
+  // Aggregates — pieces and cartons can't be summed together.
+  // Split by unit family; the KPI cards below render each when > 0.
+  const totalPiecesOutstanding = rows
+    .filter((r) => r.piecesPerCarton != null)
+    .reduce((s, r) => s + r.outstandingQty, 0);
+  const totalLegacyOutstanding = rows
+    .filter((r) => r.piecesPerCarton == null)
+    .reduce((s, r) => s + r.outstandingQty, 0);
   const uniqueTransfers = new Set(rows.map((r) => r.transferId)).size;
 
   // Aging buckets
@@ -125,12 +135,22 @@ export default async function InTransitReportPage() {
               <div className={styles.kpiLabel}>Open transfers</div>
               <div className={styles.kpiValue}>{uniqueTransfers}</div>
             </div>
-            <div className={styles.kpi}>
-              <div className={styles.kpiLabel}>Total units in transit</div>
-              <div className={styles.kpiValue}>
-                {totalOutstandingQty.toFixed(0)}
+            {totalPiecesOutstanding > 0 && (
+              <div className={styles.kpi}>
+                <div className={styles.kpiLabel}>Pieces in transit</div>
+                <div className={styles.kpiValue}>
+                  {totalPiecesOutstanding.toLocaleString()}
+                </div>
               </div>
-            </div>
+            )}
+            {totalLegacyOutstanding > 0 && (
+              <div className={styles.kpi}>
+                <div className={styles.kpiLabel}>Units in transit</div>
+                <div className={styles.kpiValue}>
+                  {totalLegacyOutstanding.toLocaleString()}
+                </div>
+              </div>
+            )}
             <div className={styles.kpi}>
               <div className={styles.kpiLabel}>0–3 days</div>
               <div className={styles.kpiValue}>{bucket0to3}</div>
@@ -240,13 +260,17 @@ export default async function InTransitReportPage() {
                         · {r.baseUnit}
                       </div>
                     </td>
-                    <td className={styles.num}>{r.dispatchedQty}</td>
-                    <td className={styles.num}>{r.receivedQty}</td>
+                    <td className={styles.num}>
+                      {formatStock(r.dispatchedQty, r.piecesPerCarton, r.baseUnit)}
+                    </td>
+                    <td className={styles.num}>
+                      {formatStock(r.receivedQty, r.piecesPerCarton, r.baseUnit)}
+                    </td>
                     <td
                       className={styles.num}
                       style={{ fontWeight: 600 }}
                     >
-                      {r.outstandingQty}
+                      {formatStock(r.outstandingQty, r.piecesPerCarton, r.baseUnit)}
                     </td>
                     <td>
                       <span
